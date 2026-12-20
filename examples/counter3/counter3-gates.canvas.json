@@ -1,0 +1,305 @@
+{
+  "version": 1,
+  "top": "counter3_gate",
+  "design": {
+    "modules": {
+      "counter3_gate": {
+        "attributes": {},
+        "ports": {
+          "clk": {
+            "bits": [
+              2
+            ],
+            "direction": "input"
+          },
+          "rst_n": {
+            "bits": [
+              3
+            ],
+            "direction": "input"
+          },
+          "q0": {
+            "bits": [
+              4
+            ],
+            "direction": "output"
+          },
+          "q1": {
+            "bits": [
+              5
+            ],
+            "direction": "output"
+          },
+          "q2": {
+            "bits": [
+              6
+            ],
+            "direction": "output"
+          }
+        },
+        "cells": {
+          "u_inv": {
+            "type": "DCV_NOT",
+            "hide_name": 0,
+            "parameters": {},
+            "attributes": {},
+            "connections": {
+              "A": [
+                4
+              ],
+              "Y": [
+                7
+              ]
+            },
+            "port_directions": {
+              "A": "input",
+              "Y": "output"
+            }
+          },
+          "u_q0": {
+            "type": "DCV_DFFR",
+            "hide_name": 0,
+            "parameters": {},
+            "attributes": {},
+            "connections": {
+              "D": [
+                7
+              ],
+              "CLK": [
+                2
+              ],
+              "RST_N": [
+                3
+              ],
+              "Q": [
+                4
+              ]
+            },
+            "port_directions": {
+              "D": "input",
+              "CLK": "input",
+              "RST_N": "input",
+              "Q": "output"
+            }
+          },
+          "u_xor1": {
+            "type": "DCV_XOR",
+            "hide_name": 0,
+            "parameters": {},
+            "attributes": {},
+            "connections": {
+              "A": [
+                5
+              ],
+              "B": [
+                4
+              ],
+              "Y": [
+                8
+              ]
+            },
+            "port_directions": {
+              "A": "input",
+              "B": "input",
+              "Y": "output"
+            }
+          },
+          "u_q1": {
+            "type": "DCV_DFFR",
+            "hide_name": 0,
+            "parameters": {},
+            "attributes": {},
+            "connections": {
+              "D": [
+                8
+              ],
+              "CLK": [
+                2
+              ],
+              "RST_N": [
+                3
+              ],
+              "Q": [
+                5
+              ]
+            },
+            "port_directions": {
+              "D": "input",
+              "CLK": "input",
+              "RST_N": "input",
+              "Q": "output"
+            }
+          },
+          "u_carry": {
+            "type": "DCV_AND",
+            "hide_name": 0,
+            "parameters": {},
+            "attributes": {},
+            "connections": {
+              "A": [
+                5
+              ],
+              "B": [
+                4
+              ],
+              "Y": [
+                10
+              ]
+            },
+            "port_directions": {
+              "A": "input",
+              "B": "input",
+              "Y": "output"
+            }
+          },
+          "u_xor2": {
+            "type": "DCV_XOR",
+            "hide_name": 0,
+            "parameters": {},
+            "attributes": {},
+            "connections": {
+              "A": [
+                6
+              ],
+              "B": [
+                10
+              ],
+              "Y": [
+                9
+              ]
+            },
+            "port_directions": {
+              "A": "input",
+              "B": "input",
+              "Y": "output"
+            }
+          },
+          "u_q2": {
+            "type": "DCV_DFFR",
+            "hide_name": 0,
+            "parameters": {},
+            "attributes": {},
+            "connections": {
+              "D": [
+                9
+              ],
+              "CLK": [
+                2
+              ],
+              "RST_N": [
+                3
+              ],
+              "Q": [
+                6
+              ]
+            },
+            "port_directions": {
+              "D": "input",
+              "CLK": "input",
+              "RST_N": "input",
+              "Q": "output"
+            }
+          }
+        },
+        "netnames": {
+          "clk": {
+            "bits": [
+              2
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          },
+          "rst_n": {
+            "bits": [
+              3
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          },
+          "q0": {
+            "bits": [
+              4
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          },
+          "q1": {
+            "bits": [
+              5
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          },
+          "q2": {
+            "bits": [
+              6
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          },
+          "d0": {
+            "bits": [
+              7
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          },
+          "d1": {
+            "bits": [
+              8
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          },
+          "d2": {
+            "bits": [
+              9
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          },
+          "carry2": {
+            "bits": [
+              10
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          }
+        }
+      }
+    }
+  },
+  "positions": {
+    "counter3_gate": {
+      "u_inv": [
+        370.0,
+        64.0
+      ],
+      "u_q0": [
+        660.0,
+        70.0
+      ],
+      "u_xor1": [
+        370.0,
+        218.0
+      ],
+      "u_q1": [
+        660.0,
+        224.0
+      ],
+      "u_carry": [
+        175.0,
+        414.0
+      ],
+      "u_xor2": [
+        370.0,
+        376.0
+      ],
+      "u_q2": [
+        660.0,
+        382.0
+      ]
+    }
+  },
+  "revision": 0
+}

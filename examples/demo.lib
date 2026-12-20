@@ -1,0 +1,16 @@
+library (digital_canvas_demo) {
+  cell (MUX2_X1) {
+    area : 1.0;
+    pin (A) { direction : input; }
+    pin (B) { direction : input; }
+    pin (S) { direction : input; }
+    pin (Y) { direction : output; function : "(!S & A) | (S & B)"; }
+  }
+  cell (DFF_X1) {
+    area : 1.0;
+    ff (IQ, IQN) { clocked_on : "CK"; next_state : "D"; }
+    pin (D) { direction : input; }
+    pin (CK) { direction : input; }
+    pin (Q) { direction : output; function : "IQ"; }
+  }
+}

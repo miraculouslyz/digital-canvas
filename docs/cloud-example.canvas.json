@@ -1,0 +1,358 @@
+{
+  "version": 1,
+  "top": "logic_select_demo",
+  "design": {
+    "modules": {
+      "DFF_X1": {
+        "attributes": {
+          "area": "1.0",
+          "blackbox": "00000000000000000000000000000001"
+        },
+        "ports": {
+          "D": {
+            "direction": "input",
+            "bits": [
+              2
+            ]
+          },
+          "Q": {
+            "direction": "output",
+            "bits": [
+              3
+            ]
+          },
+          "CK": {
+            "direction": "input",
+            "bits": [
+              4
+            ]
+          }
+        },
+        "cells": {},
+        "netnames": {
+          "CK": {
+            "hide_name": 0,
+            "bits": [
+              4
+            ],
+            "attributes": {}
+          },
+          "D": {
+            "hide_name": 0,
+            "bits": [
+              2
+            ],
+            "attributes": {}
+          },
+          "Q": {
+            "hide_name": 0,
+            "bits": [
+              3
+            ],
+            "attributes": {}
+          }
+        }
+      },
+      "MUX2_X1": {
+        "attributes": {
+          "area": "1.0",
+          "blackbox": "00000000000000000000000000000001"
+        },
+        "ports": {
+          "A": {
+            "direction": "input",
+            "bits": [
+              2
+            ]
+          },
+          "B": {
+            "direction": "input",
+            "bits": [
+              3
+            ]
+          },
+          "S": {
+            "direction": "input",
+            "bits": [
+              4
+            ]
+          },
+          "Y": {
+            "direction": "output",
+            "bits": [
+              5
+            ]
+          }
+        },
+        "cells": {},
+        "netnames": {
+          "A": {
+            "hide_name": 0,
+            "bits": [
+              2
+            ],
+            "attributes": {}
+          },
+          "B": {
+            "hide_name": 0,
+            "bits": [
+              3
+            ],
+            "attributes": {}
+          },
+          "S": {
+            "hide_name": 0,
+            "bits": [
+              4
+            ],
+            "attributes": {}
+          },
+          "Y": {
+            "hide_name": 0,
+            "bits": [
+              5
+            ],
+            "attributes": {}
+          }
+        }
+      },
+      "logic_select_demo": {
+        "attributes": {
+          "top": "00000000000000000000000000000001"
+        },
+        "ports": {
+          "data_a": {
+            "direction": "input",
+            "bits": [
+              2
+            ]
+          },
+          "data_b": {
+            "direction": "input",
+            "bits": [
+              3
+            ]
+          },
+          "select_i": {
+            "direction": "input",
+            "bits": [
+              4
+            ]
+          },
+          "sample_clk": {
+            "direction": "input",
+            "bits": [
+              5
+            ]
+          },
+          "result": {
+            "direction": "output",
+            "bits": [
+              6
+            ]
+          }
+        },
+        "cells": {
+          "u_sample": {
+            "hide_name": 0,
+            "type": "DFF_X1",
+            "parameters": {},
+            "attributes": {
+              "module_not_derived": "00000000000000000000000000000001"
+            },
+            "port_directions": {
+              "CK": "input",
+              "D": "input",
+              "Q": "output"
+            },
+            "connections": {
+              "CK": [
+                5
+              ],
+              "D": [
+                7
+              ],
+              "Q": [
+                6
+              ]
+            }
+          },
+          "u_source": {
+            "hide_name": 0,
+            "type": "select_pair",
+            "parameters": {},
+            "attributes": {
+              "module_not_derived": "00000000000000000000000000000001"
+            },
+            "port_directions": {
+              "a": "input",
+              "b": "input",
+              "sel": "input",
+              "y": "output"
+            },
+            "connections": {
+              "a": [
+                2
+              ],
+              "b": [
+                3
+              ],
+              "sel": [
+                4
+              ],
+              "y": [
+                7
+              ]
+            }
+          }
+        },
+        "netnames": {
+          "data_a": {
+            "hide_name": 0,
+            "bits": [
+              2
+            ],
+            "attributes": {}
+          },
+          "data_b": {
+            "hide_name": 0,
+            "bits": [
+              3
+            ],
+            "attributes": {}
+          },
+          "sample_clk": {
+            "hide_name": 0,
+            "bits": [
+              5
+            ],
+            "attributes": {}
+          },
+          "next_state": {
+            "hide_name": 0,
+            "bits": [
+              7
+            ],
+            "attributes": {}
+          },
+          "result": {
+            "hide_name": 0,
+            "bits": [
+              6
+            ],
+            "attributes": {}
+          },
+          "select_i": {
+            "hide_name": 0,
+            "bits": [
+              4
+            ],
+            "attributes": {}
+          }
+        }
+      },
+      "select_pair": {
+        "attributes": {},
+        "ports": {
+          "a": {
+            "direction": "input",
+            "bits": [
+              2
+            ]
+          },
+          "b": {
+            "direction": "input",
+            "bits": [
+              3
+            ]
+          },
+          "sel": {
+            "direction": "input",
+            "bits": [
+              4
+            ]
+          },
+          "y": {
+            "direction": "output",
+            "bits": [
+              5
+            ]
+          }
+        },
+        "cells": {
+          "u_select": {
+            "hide_name": 0,
+            "type": "MUX2_X1",
+            "parameters": {},
+            "attributes": {
+              "module_not_derived": "00000000000000000000000000000001"
+            },
+            "port_directions": {
+              "A": "input",
+              "B": "input",
+              "S": "input",
+              "Y": "output"
+            },
+            "connections": {
+              "A": [
+                2
+              ],
+              "B": [
+                3
+              ],
+              "S": [
+                4
+              ],
+              "Y": [
+                5
+              ]
+            }
+          }
+        },
+        "netnames": {
+          "a": {
+            "hide_name": 0,
+            "bits": [
+              2
+            ],
+            "attributes": {}
+          },
+          "b": {
+            "hide_name": 0,
+            "bits": [
+              3
+            ],
+            "attributes": {}
+          },
+          "sel": {
+            "hide_name": 0,
+            "bits": [
+              4
+            ],
+            "attributes": {}
+          },
+          "y": {
+            "hide_name": 0,
+            "bits": [
+              5
+            ],
+            "attributes": {}
+          }
+        }
+      }
+    }
+  },
+  "positions": {
+    "logic_select_demo": {
+      "u_sample": [
+        434,
+        60
+      ],
+      "u_source": [
+        230,
+        50
+      ]
+    }
+  },
+  "revision": 1
+}
