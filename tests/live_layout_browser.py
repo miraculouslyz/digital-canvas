@@ -44,6 +44,8 @@ def run():
                 else:
                     writes.append(path);return req.fulfill(status=405,body="{}")
                 return req.fulfill(json=body)
+            if path == "/shortcuts.js" or re.fullmatch(r"/ui/[a-z-]+\.js",path):
+                return req.fulfill(body=(BASE/path[1:]).read_bytes(),content_type="text/javascript; charset=utf-8")
             if path in ("/","/workspace/verdi","/style.css","/app.js","/workspace-tabs.js"):
                 file="index.html" if path in ("/","/workspace/verdi") else path.strip("/")
                 return req.fulfill(body=(BASE/file).read_bytes(),content_type=
@@ -55,6 +57,7 @@ def run():
             page.locator("#liveKdbDir").fill("example/simv.daidir")
             page.locator("#liveKdbRoot").fill("root")
             page.locator("#submitLiveKdb").click()
+            expect(page.locator("#liveKdbDialog")).not_to_be_visible()
             expect(page.locator("#scopePath")).to_have_text("root")
         open_db()
         def edges():

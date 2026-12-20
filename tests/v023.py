@@ -42,7 +42,8 @@ async def check(url):
         await pg.get_by_role("button",name="完成").click()
         before=await view()
         assert probe(before)["xy"]==[240,80]
-        wire=pg.locator('#canvas path').filter(has=pg.locator('title',has_text="y → y"))
+        # Routes now use a custom tooltip. Identify the exact output edge.
+        wire=pg.locator("""#canvas path[data-route='[["c","u_probe","Y"],["p","y","y"]]']""")
         oldwire=await wire.get_attribute("d")
         await drag(6,0)
         assert (await view())["revision"]==before["revision"]

@@ -51,6 +51,13 @@ try {
  const data=pin=>ev("document.querySelector("+JSON.stringify("[data-pin="+JSON.stringify(pin)+"]")+")?.querySelector('[data-pin-marks]')?.dataset.pinMarks??''");
  const shape=pin=>ev("document.querySelector("+JSON.stringify("[data-pin="+JSON.stringify(pin)+"]")+")?.querySelector('[data-role=terminal-mark]')?.outerHTML");
  const click=id=>ev("document.getElementById("+JSON.stringify(id)+").click()");
+ // Terminal circle and gate lead expose the identical human-readable net tooltip.
+ const hover=async(sel)=>ev("(()=>{const el=document.querySelector("+JSON.stringify(sel)+");if(!el)throw Error('missing hover target');el.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',bubbles:true,clientX:300,clientY:130}));return document.querySelector('#wireTooltip').textContent;})()");
+ const pinInfo=await hover('[data-pin="u0.A"] circle');
+ assert.match(pinInfo,/引脚：A\n所属网络：A\[0\]\n输入 · 1 位\n实例：u0/);
+ assert.equal(await hover('[data-cell="u0"] [data-pin-lead="A"]'),pinInfo);
+ assert.match(await hover('[data-module-port="A"]'),/模块端口：A\n所属网络：A/);
+ assert.match(await hover(path(i0)),/所属网络：A\[0\]\n起点：/);
  const alpha=await shape("u0.B");
  const branches=await ev("document.querySelectorAll('#canvas [data-wire-branch]').length");
  assert.ok(await pick(i0));await pressed('9');

@@ -3,153 +3,313 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Digital Canvas 0.3.8</title>
+  <title>Digital Canvas 0.4.2 · Logic Workbench</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
 </head>
 <body>
 <nav id="workspaceTabs" aria-label="工作区" hidden>
-  <span class="workspace-caption" aria-hidden="true">工作区</span>
+  <div class="win-brand">
+    <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
+    <strong>Digital Canvas</strong>
+    <span class="ver-pill">0.4.2</span>
+  </div>
   <div role="tablist" aria-label="Digital Canvas 工作区">
     <button id="editorWorkspaceTab" role="tab" aria-selected="true" aria-controls="editorWorkspace">编辑工程</button>
     <button id="verdiWorkspaceTab" role="tab" aria-selected="false" aria-controls="verdiWorkspace" tabindex="-1">Verdi 浏览 <small>只读</small></button>
   </div>
-</nav>
-<div id="editorWorkspace" role="tabpanel" aria-labelledby="editorWorkspaceTab">
-<header>
-  <div class="brand">
-    <img class="logo" alt="" width="38" height="38" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
-    <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.3.8</small></div>
-  </div>
-  <nav class="actions" aria-label="工程操作">
-    <button id="new" data-icon="plus">新建</button>
-    <button id="demo" data-icon="folder">打开示例</button>
-    <button id="import" data-icon="upload">导入</button>
-    <button id="enterLiveKdb" type="button" data-icon="tree">Verdi KDB 实时</button>
-    <button id="exitLiveKdb" type="button" data-icon="back" hidden>返回 Canvas 编辑器</button>
-    <button id="changeLiveKdb" type="button" data-icon="folder" hidden>打开 KDB…</button>
-    <button id="downloadKdbSnapshot" type="button" hidden title="将当前实例及已读取的子层导出为离线 JSON ZIP">导出离线快照</button>
-  </nav>
-  <div class="files">
+  <div class="win-meta">
+    <button id="openCommandPalette" type="button" class="cmd-trigger" data-icon="search" title="全局命令与符号搜索 (Ctrl+K)">
+      <span>搜索实例、网络或命令…</span>
+      <kbd>Ctrl K</kbd>
+    </button>
     <span class="local"><i></i>本地工程</span>
-    <button id="save" class="primary" data-icon="save" title="下载 Canvas 工程副本">保存工程</button>
-    <div class="pair">
-      <button id="exportV" data-icon="download" title="导出工程为 Verilog">Verilog</button>
-      <button id="exportSVG" data-icon="download" title="导出当前电路图为 SVG">SVG</button>
+  </div>
+</nav>
+
+<div id="editorWorkspace" role="tabpanel" aria-labelledby="editorWorkspaceTab">
+<header class="workbench-header">
+  <div class="hdr-left">
+    <button class="icon-only panel-toggle" id="openPalette" data-icon="leftPanel" aria-label="打开左侧面板" title="打开左侧面板" aria-controls="palette"></button>
+    <div class="brand live-only-brand">
+      <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
+      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.4.2</small></div>
+    </div>
+    <button id="upScope" type="button" class="icon-only" data-icon="arrowUp" title="返回上一级模块 (Ctrl+E / Backspace)" aria-label="返回上一级模块" disabled></button>
+    <div class="view-heading">
+      <div class="breadcrumb-stack">
+        <nav id="breadcrumbs" class="breadcrumbs" aria-label="模块层级路径"></nav>
+        <span id="title" class="sr-scope-title">top</span>
+        <span id="scopePath" class="scope-sub"></span>
+      </div>
     </div>
   </div>
-  <div class="preferences">
-    <button id="theme" class="icon-only" aria-pressed="false" aria-label="浅色模式"></button>
-    <button id="settings" class="icon-only" data-icon="settings" title="画布设置" aria-label="设置"></button>
+
+  <div class="hdr-center">
+    <div class="mode workbench-views" role="group" aria-label="模块视图">
+      <button id="showSchematic" type="button" data-icon="schematic" class="active" aria-pressed="true" title="仅显示原理图">电路图</button>
+      <button id="showSplit" type="button" data-icon="split" aria-pressed="false" title="原理图与 Verilog 分屏联动">分屏</button>
+      <button id="showSource" type="button" data-icon="code" aria-pressed="false" title="查看当前模块的 Verilog 源码">Verilog</button>
+    </div>
   </div>
-</header>
-<div class="shell">
-  <div id="scrim" hidden></div>
-  <aside class="palette" id="palette" aria-label="工程与元件库">
-    <section>
-      <h2 data-icon="tree">工程层级<button class="icon-only panel-toggle" id="closePalette" data-icon="leftPanel" aria-label="收起左侧栏" title="收起左侧栏"></button></h2>
-      <p id="liveTreeHelp" class="muted live-tree-help" hidden>选择实例，按 Enter／空格打开。方向键浏览；首次展开时读取直属层级。</p>
-      <div id="hierarchy" role="group" aria-label="工程层级"><span class="muted">载入中…</span></div>
-    </section>
-    <section class="modules">
-      <h2 data-icon="cube"><label for="types">子模块</label>
-        <button id="addModule" class="text-btn" data-icon="plus" aria-label="新建模块" title="新建模块">新建</button>
-      </h2>
-      <select id="types" aria-label="子模块"></select>
-      <div class="palette-buttons">
-        <button id="openModule" disabled>打开定义</button><button id="addType">放置实例</button>
+
+  <div class="hdr-right">
+    <nav class="actions" aria-label="工程操作">
+      <button id="new" type="button" data-icon="plus" title="新建空白工程">新建</button>
+      <button id="demo" type="button" data-icon="folder" title="打开内置演示工程">示例</button>
+      <button id="import" type="button" data-icon="upload" title="导入 Verilog / Liberty / JSON / Verdi">导入</button>
+      <button id="changeLiveKdb" type="button" data-icon="folder" hidden>打开 KDB…</button>
+      <button id="downloadKdbSnapshot" type="button" data-icon="download" hidden title="将当前实例及已读取的子层导出为离线 JSON ZIP">导出离线快照</button>
+    </nav>
+    <div class="files">
+      <button id="save" type="button" class="primary" data-icon="save" title="下载 Canvas 工程副本 (Ctrl+S)">保存</button>
+      <div class="pair">
+        <button id="exportV" type="button" data-icon="download" title="导出工程为 Verilog">Verilog</button>
+        <button id="exportSVG" type="button" data-icon="download" title="导出当前电路图为 SVG">SVG</button>
       </div>
-    </section>
-    <section class="library">
-      <h2 data-icon="blocks">元件库<small>点击放置</small></h2>
-      <div class="gate-list" id="gates"></div>
-      <div class="library-heading"><label for="stdTypes">全部单元</label><small id="stdOrigin"></small></div>
-      <select id="stdTypes" aria-label="标准单元"></select>
-      <div class="model-info">
-        <div id="stdPreview" class="std-preview" aria-live="polite" hidden></div>
-        <button id="symbolLibrary" class="text-btn" title="编辑当前单元符号">编辑符号</button>
-        <button id="renameCellGroup" class="text-btn" title="重命名当前库组">重命名组</button>
-      </div>
-      <div class="palette-buttons">
-        <button id="viewStdCode" data-icon="code" title="查看当前单元的 Verilog 源码">查看源码</button>
-        <button id="placeStd" data-icon="plus">放置单元</button>
-        <button id="openModelLibrary" data-icon="folder" title="导入标准单元 Verilog 库">导入模型</button>
-        <button id="newStd" data-icon="cpu" title="新建标准单元">新建单元</button>
-        <button id="deleteStd" type="button" disabled title="仅可删除未被例化的自建单元">删除自建单元</button>
-      </div>
-    </section>
-  </aside>
-  <main>
-    <div class="toolbar">
-      <button class="icon-only panel-toggle" id="openPalette" data-icon="leftPanel" aria-label="打开工程与元件库" title="打开工程与元件库" aria-controls="palette"></button>
-      <div class="view-heading" data-icon="cube">
-        <div><span id="title">top</span><span id="scopePath"></span></div>
-      </div>
-      <div class="mode workbench-views" role="group" aria-label="模块视图">
-        <button id="showSchematic" type="button" data-icon="schematic" class="active" aria-pressed="true">电路图</button>
-        <button id="showSource" type="button" data-icon="code" aria-pressed="false" title="查看当前模块的 Verilog 源码">Verilog</button>
-      </div>
-      <div class="tools" role="group" aria-label="画布工具">
-        <div class="mode">
-          <button id="pointer" class="active" aria-pressed="true" data-icon="cursor" title="选择">选择</button>
-          <button id="wire" aria-pressed="false" data-icon="wire" title="连线">连线</button>
-        </div>
-        <label class="canvas-tool-label"><span>标注</span><select id="figureTool" aria-label="绘制标注">
-          <option value="">选择图形…</option><option value="line">直线（L）</option><option value="rect">矩形（R）</option>
-          <option value="ellipse">椭圆（O）</option><option value="text">文本框（T）</option>
-        </select></label>
-        <button id="arrangeObjects" type="button" title="按住 Shift 或 Ctrl 多选后对齐或等距分布" disabled>对齐</button>
-        <button id="addPortToolbar" type="button" data-icon="plus" title="为当前模块添加输入或输出端口">端口</button>
-        <button id="undoCanvas" type="button" title="撤销上一步编辑">撤销</button>
-        <button id="canvasKeys" type="button" title="查看快捷键">快捷键</button>
-        <button id="layout" data-icon="layout" title="自动布局">自动布局</button>
-        <button id="liveAutoLayout" type="button" data-icon="layout" title="重排本层（仅显示）" hidden disabled>自动布局</button>
-        <button id="liveReroute" type="button" data-icon="wire" title="保留位置并刷新本层走线" hidden disabled>自动布线</button>
-        <button id="panLock" class="icon-only" aria-pressed="true" aria-label="平移已锁"></button>
-      </div>
+    </div>
+    <div class="preferences">
+      <button id="quickMono" type="button" class="icon-only" data-icon="contrast" aria-pressed="false" title="切换黑白线稿模式（导出同步生效）" aria-label="黑白线稿"></button>
+      <button id="theme" type="button" class="icon-only" aria-pressed="false" aria-label="浅色模式"></button>
+      <button id="settings" type="button" class="icon-only" data-icon="settings" title="画布设置" aria-label="设置"></button>
       <button class="icon-only panel-toggle" id="openInspector" data-icon="rightPanel" aria-label="打开检查器" title="打开检查器" aria-controls="inspector"></button>
     </div>
-    <div class="viewport" id="viewport">
-      <section id="liveHierarchyFallback" class="live-hierarchy-fallback" aria-labelledby="liveHierarchyHeading" hidden>
-        <h2 id="liveHierarchyHeading">本层图太大，先仅浏览层级</h2>
-        <p id="liveHierarchyScopeNote" role="status"></p>
-        <p id="liveHierarchyLimit"></p>
-        <button id="liveFocusFromFallback" type="button" data-icon="focus">查看网络邻域</button>
-        <dl id="liveHierarchyStats"></dl>
-        <details id="liveHierarchyPrimitives" hidden>
-          <summary>查看原语统计</summary>
-          <ul id="liveHierarchyKinds"></ul>
-        </details>
+  </div>
+</header>
+
+<div class="shell">
+  <div id="scrim" hidden></div>
+
+  <aside class="palette" id="palette" aria-label="工程、元件与信号">
+    <div class="activity-rail" role="tablist" aria-label="左侧面板切换">
+      <button type="button" class="rail-btn active" data-rail="hierarchy" role="tab" aria-selected="true" data-icon="tree" title="工程层级与当前层信号 (Alt+1)" aria-label="工程层级与信号">
+        <span class="rail-label">层级</span>
+        <span id="signalRailBadge" class="rail-badge" hidden>0</span>
+      </button>
+      <button type="button" class="rail-btn" data-rail="library" role="tab" aria-selected="false" data-icon="blocks" title="逻辑门、子模块与标准单元库 (Alt+2)" aria-label="元件与模块库">
+        <span class="rail-label">元件</span>
+      </button>
+      <div class="rail-spacer"></div>
+      <button type="button" class="icon-only rail-collapse" id="closePalette" data-icon="leftPanel" aria-label="收起左侧栏" title="收起左侧栏"></button>
+    </div>
+
+    <div class="palette-panes">
+      <section class="rail-pane active hier-split-pane" data-pane="hierarchy" aria-label="工程层级与信号">
+        <div class="hier-top-section" id="hierTopSection">
+          <div class="pane-header">
+            <h2 data-icon="tree">工程层级</h2>
+          </div>
+          <div class="pane-search" data-icon="search">
+            <input type="search" id="hierarchyFilter" placeholder="筛选实例或模块…" autocomplete="off" aria-label="筛选工程层级">
+          </div>
+          <p id="liveTreeHelp" class="muted live-tree-help" hidden>选择实例，按 Enter／空格打开。方向键浏览；首次展开时读取直属层级。</p>
+          <div id="hierarchy" class="pane-scroll" role="group" aria-label="工程层级"><span class="muted">载入中…</span></div>
+        </div>
+
+        <div id="hierSignalSplitter" class="hier-row-splitter" role="separator" aria-orientation="horizontal" aria-label="调节层级树与信号区高度" title="拖动调节高度；双击恢复默认" tabindex="0"></div>
+
+        <div class="hier-signals-section" id="hierSignalsSection" aria-label="当前层信号">
+          <div class="pane-header signals-subhead">
+            <h2 data-icon="signal">
+              <span>信号</span>
+              <small id="portCount"></small>
+            </h2>
+            <div class="signals-inline-actions">
+              <button id="addPort" type="button" class="icon-only" data-icon="port" title="为当前模块添加端口 (P)" aria-label="添加端口"></button>
+              <button id="addNet" type="button" class="icon-only" data-icon="plus" title="为当前模块添加内部网络" aria-label="添加内部网络"></button>
+              <button id="toggleSignalVisibility" type="button" class="icon-only" data-icon="eyeOff" title="隐藏 / 显示所选信号" aria-label="隐藏所选信号" disabled></button>
+              <button id="restoreSignalVisibility" type="button" class="icon-only" data-icon="back" title="恢复全部隐藏信号" aria-label="恢复全部隐藏信号" disabled></button>
+            </div>
+          </div>
+          <div class="signal-scope-bar">
+            <span id="signalScopeTag" class="scope-chip" title="当前显示的模块"></span>
+            <div class="signal-kind-tabs" role="group" aria-label="信号分类">
+              <button type="button" class="sig-tab active" data-sig-kind="all" aria-pressed="true">全部</button>
+              <button type="button" class="sig-tab" data-sig-kind="port" aria-pressed="false">端口</button>
+              <button type="button" class="sig-tab" data-sig-kind="net" aria-pressed="false">网络</button>
+            </div>
+          </div>
+          <div class="pane-search signal-search-full" data-icon="search">
+            <input type="search" id="signalFilter" placeholder="搜索端口或网络（切换层级保留）" autocomplete="off" aria-label="搜索信号">
+          </div>
+          <p id="signalVisibilityInfo" class="vis-banner" aria-live="polite" hidden></p>
+          <div class="pane-scroll signals-scroll">
+            <div id="ports"></div>
+            <details id="signalNets" open>
+              <summary id="signalNetCount">内部网络（0）</summary>
+              <div id="signalNetRows"></div>
+            </details>
+            <p id="signalEmptyMatch" class="signal-empty-match" hidden>当前层级没有匹配的端口或网络</p>
+          </div>
+        </div>
       </section>
-      <svg id="canvas" tabindex="0" xmlns="http://www.w3.org/2000/svg" aria-label="数字电路画布"></svg>
-      <div id="empty" hidden>
-        <div data-icon="schematic"></div>
-        <strong>从一张空白电路图开始</strong>
-        <p>从元件库放置第一个器件，或打开示例查看电路。</p>
-        <button id="startDemo" class="primary" data-icon="folder">打开示例</button>
+
+      <section class="rail-pane library" data-pane="library" aria-label="元件与模块库" hidden>
+        <div class="pane-header">
+          <h2 data-icon="blocks">元件与模块<small>点击或拖入画布</small></h2>
+        </div>
+        <div class="pane-search" data-icon="search">
+          <input type="search" id="libraryFilter" placeholder="搜索门电路或标准单元…" autocomplete="off" aria-label="搜索元件">
+        </div>
+        <div class="pane-scroll library-scroll">
+          <div class="gate-list" id="gates"></div>
+          <div class="modules library-submodules">
+            <div class="sub-head">
+              <label for="types">子模块定义</label>
+              <button id="addModule" type="button" class="text-btn" data-icon="plus" aria-label="新建模块" title="新建模块">新建</button>
+            </div>
+            <select id="types" aria-label="子模块"></select>
+            <div class="palette-buttons">
+              <button id="openModule" type="button" disabled>打开定义</button>
+              <button id="addType" type="button">放置实例</button>
+            </div>
+          </div>
+          <div class="library-heading">
+            <label for="stdTypes">全部单元</label>
+            <small id="stdOrigin"></small>
+          </div>
+          <select id="stdTypes" aria-label="标准单元"></select>
+          <div class="model-info">
+            <div id="stdPreview" class="std-preview" aria-live="polite" hidden></div>
+            <button id="symbolLibrary" type="button" class="text-btn" title="编辑当前单元符号">编辑符号</button>
+            <button id="renameCellGroup" type="button" class="text-btn" title="重命名当前库组">重命名组</button>
+          </div>
+          <div class="palette-buttons">
+            <button id="placeStd" type="button" data-icon="plus">放置单元</button>
+            <button id="viewStdCode" type="button" data-icon="code" title="查看当前单元的 Verilog 源码">查看源码</button>
+            <button id="openModelLibrary" type="button" data-icon="folder" title="导入标准单元 Verilog 库">导入模型</button>
+            <button id="newStd" type="button" data-icon="cpu" title="新建标准单元">新建单元</button>
+            <button id="deleteStd" type="button" class="full-span" disabled title="仅可删除未被例化的自建单元">删除自建单元</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <main data-view="schematic">
+    <div class="workspace-stage" id="workspaceStage">
+      <div class="viewport" id="viewport">
+        <div class="canvas-dock" id="canvasDock" role="toolbar" aria-label="画布工具">
+          <div id="dockGrip" class="dock-grip" role="button" tabindex="0" title="拖动移动工具栏 · 双击回到顶部居中" aria-label="拖动移动工具栏，双击复位到顶部居中">
+            <svg viewBox="0 0 8 16" aria-hidden="true"><circle cx="2" cy="3" r="1.15"/><circle cx="6" cy="3" r="1.15"/><circle cx="2" cy="8" r="1.15"/><circle cx="6" cy="8" r="1.15"/><circle cx="2" cy="13" r="1.15"/><circle cx="6" cy="13" r="1.15"/></svg>
+          </div>
+          <div class="mode" role="group" aria-label="交互模式">
+            <button id="pointer" type="button" class="active" aria-pressed="true" data-icon="cursor" title="选择与框选 (V)"><span>选择</span></button>
+            <button id="panTool" type="button" aria-pressed="false" data-icon="hand" title="拖动画布平移 (H · 也可按住空格或中键拖动)"><span>平移</span></button>
+            <button id="wire" class="editor-only" type="button" aria-pressed="false" data-icon="wire" title="连接引脚或分支 (W)"><span>连线</span></button>
+          </div>
+          <i class="dock-sep editor-only"></i>
+          <div id="figureTools" class="dock-group editor-only">
+            <label class="canvas-tool-label" title="绘制图形或文字标注 (L/R/O/T)">
+              <span class="dock-label-icon" data-icon="shapes" aria-hidden="true"></span>
+              <select id="figureTool" aria-label="绘制标注">
+                <option value="">标注…</option>
+                <option value="line">直线 (L)</option>
+                <option value="rect">矩形 (R)</option>
+                <option value="ellipse">椭圆 (O)</option>
+                <option value="text">文本 (T)</option>
+              </select>
+            </label>
+          </div>
+          <div class="dock-group editor-only">
+            <button id="addPortToolbar" type="button" data-icon="port" title="添加模块端口 (P)"><span>端口</span></button>
+            <button id="arrangeObjects" type="button" data-icon="align" title="对齐或等距分布所选对象" disabled><span>对齐</span></button>
+          </div>
+          <i class="dock-sep editor-only"></i>
+          <div class="dock-group editor-only">
+            <button id="layout" type="button" data-icon="layout" title="自动布局当前模块"><span>布局</span></button>
+            <button id="undoCanvas" type="button" data-icon="undo" title="撤销 (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z"><span>撤销</span></button>
+            <button id="redoCanvas" type="button" data-icon="redo" title="重做 (Ctrl+Y / Ctrl+Shift+Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled><span>重做</span></button>
+          </div>
+          <div class="dock-group live-only">
+            <button id="offlineArrange" type="button" data-icon="align" aria-pressed="false" title="拖动模块、端口和线段；仅保留在当前打开会话" hidden><span>整理视图</span></button>
+            <button id="offlineUndo" type="button" data-icon="undo" title="撤销本层整理" aria-label="撤销本层整理" hidden disabled></button>
+            <button id="offlineRedo" type="button" data-icon="redo" title="重做本层整理" aria-label="重做本层整理" hidden disabled></button>
+            <button id="liveAutoLayout" type="button" data-icon="layout" title="重排本层（仅显示）" hidden disabled><span>自动布局</span></button>
+            <button id="liveReroute" type="button" data-icon="wire" title="保留位置并刷新本层走线" hidden disabled><span>自动布线</span></button>
+          </div>
+          <div id="pictureWireTools" class="dock-group live-only picture-wire-group" hidden>
+            <button id="pictureDrawWire" type="button" data-icon="wire" aria-pressed="false" title="添加手绘标注，不修改 KDB 连接"><span>画图线</span></button>
+            <button id="pictureStyleWire" type="button" data-icon="palette" title="设置选中手绘线的颜色、粗细、线型，或设置新线默认样式"><span>图线样式</span></button>
+            <button id="pictureEraseWire" type="button" data-icon="eraser" aria-pressed="false" title="删除手绘线，或只在图稿中隐藏 KDB 图线"><span>删图线</span></button>
+            <button id="pictureResetWires" type="button" data-icon="reset" title="清除本层手绘线并显示隐藏的 KDB 图线"><span>还原图线</span></button>
+          </div>
+          <i class="dock-sep"></i>
+          <button id="canvasKeys" type="button" class="icon-only" data-icon="keyboard" title="查看快捷键 (?)" aria-label="查看快捷键"></button>
+        </div>
+
+        <div id="selectionPill" class="selection-pill" role="toolbar" aria-label="所选对象快捷操作" hidden></div>
+
+        <section id="liveHierarchyFallback" class="live-hierarchy-fallback" aria-labelledby="liveHierarchyHeading" hidden>
+          <h2 id="liveHierarchyHeading">本层图太大，先仅浏览层级</h2>
+          <p id="liveHierarchyScopeNote" role="status"></p>
+          <p id="liveHierarchyLimit"></p>
+          <button id="liveFocusFromFallback" type="button" data-icon="focus">查看网络邻域</button>
+          <dl id="liveHierarchyStats"></dl>
+          <details id="liveHierarchyPrimitives" hidden>
+            <summary>查看原语统计</summary>
+            <ul id="liveHierarchyKinds"></ul>
+          </details>
+        </section>
+
+        <svg id="canvas" tabindex="0" xmlns="http://www.w3.org/2000/svg" aria-label="数字电路画布"></svg>
+        <div id="dropGhost" class="drop-ghost" hidden></div>
+        <textarea id="inlineTextEditor" class="inline-text-editor" hidden spellcheck="false" aria-label="编辑标注文本"></textarea>
+
+        <div id="empty" hidden>
+          <div data-icon="schematic"></div>
+          <strong>从一张空白电路图开始</strong>
+          <p>点击或从左侧元件库拖拽逻辑门到画布，也可打开示例或导入 Verilog。</p>
+          <div class="empty-actions">
+            <button id="startDemo" type="button" class="primary" data-icon="folder">打开示例</button>
+            <button id="startImport" type="button" data-icon="upload">导入 Verilog</button>
+          </div>
+        </div>
+
+        <div class="viewport-hud-br">
+          <div id="minimapCard" class="minimap-card" hidden>
+            <canvas id="minimapCanvas" width="184" height="118" aria-label="电路缩略图"></canvas>
+          </div>
+          <div class="zoom" role="group" aria-label="画布缩放">
+            <button class="icon-only" type="button" id="zoomOut" data-icon="minus" aria-label="缩小" title="缩小"></button>
+            <button type="button" id="zoomValue" title="恢复 100% 缩放" aria-label="恢复 100% 缩放">100%</button>
+            <button class="icon-only" type="button" id="zoomIn" data-icon="plus" aria-label="放大" title="放大"></button>
+            <button type="button" id="fit" data-icon="fit" title="适应画布 (F)">适应</button>
+            <button class="icon-only" type="button" id="toggleMinimap" data-icon="map" aria-pressed="false" title="显示 / 隐藏缩略图小地图 (M)" aria-label="缩略图小地图"></button>
+          </div>
+        </div>
       </div>
-      <div class="zoom" role="group" aria-label="画布缩放">
-        <button class="icon-only" id="zoomOut" data-icon="minus" aria-label="缩小" title="缩小"></button>
-        <button id="zoomValue" title="恢复 100% 缩放" aria-label="恢复 100% 缩放">100%</button>
-        <button class="icon-only" id="zoomIn" data-icon="plus" aria-label="放大" title="放大"></button>
-        <button id="fit" data-icon="fit" title="适应画布">适应画布</button>
-      </div>
+
+      <div id="splitDivider" class="split-divider" role="separator" aria-orientation="vertical" aria-label="调整原理图与源码分屏宽度" hidden></div>
+
       <section id="sourcePanel" class="source-panel" aria-label="Verilog" hidden>
         <div class="source-bar">
-          <div><strong id="sourceTitle"></strong><small id="sourceOrigin"></small></div>
-          <button type="button" id="attachSource" data-icon="link">关联代码</button>
+          <div class="source-meta">
+            <strong id="sourceTitle"></strong>
+            <small id="sourceOrigin"></small>
+          </div>
+          <div class="source-tools">
+            <div class="source-search-box">
+              <input id="sourceSearch" type="search" placeholder="查找源码…" autocomplete="off" aria-label="在 Verilog 源码中查找">
+              <span id="sourceSearchCount" class="muted"></span>
+            </div>
+            <button type="button" id="copySource" class="icon-only" data-icon="copy" title="复制源码" aria-label="复制源码"></button>
+            <button type="button" id="attachSource" data-icon="link">关联代码</button>
+          </div>
         </div>
         <div class="code-view">
           <pre id="lineNumbers" aria-hidden="true"></pre>
-          <textarea id="sourceText" spellcheck="false" readonly wrap="off" aria-label="Verilog 代码"></textarea>
+          <div id="sourceHighlight" class="source-highlight" tabindex="0" aria-label="Verilog 代码高亮视图"></div>
+          <textarea id="sourceText" class="source-text-backing" spellcheck="false" readonly wrap="off" aria-label="Verilog 代码"></textarea>
         </div>
         <p id="sourceNote"></p>
       </section>
     </div>
   </main>
-  <aside class="inspector" id="inspector" aria-label="检查器与信号">
-    <section>
-      <h2 data-icon="sliders">检查器<button class="icon-only panel-toggle" id="closeInspector" data-icon="rightPanel" aria-label="收起右侧栏" title="收起右侧栏"></button></h2>
+
+  <aside class="inspector" id="inspector" aria-label="检查器与诊断">
+    <section class="inspector-selection">
+      <h2 data-icon="sliders">检查器<button type="button" class="icon-only panel-toggle" id="closeInspector" data-icon="rightPanel" aria-label="收起右侧栏" title="收起右侧栏"></button></h2>
       <div id="selection"></div>
       <template id="selectionHint">
         <div class="selection-hint">
@@ -158,18 +318,21 @@
             <path d="M10 4h6v6h-6zM47 4h6v6h-6zM10 35h6v6h-6z" fill="var(--side)" stroke-width="1.6"/>
             <path d="M34 22 58 33 48 36 54 46 49 49 43 39 37 45Z" stroke-width="2" fill="var(--selected)"/>
           </svg>
-          <strong>未选择元件</strong>
-          <p>选择画布上的元件，查看引脚和网络</p>
+          <strong>未选择对象</strong>
+          <p>点击或框选画布元件、连线与端口；右键打开快捷菜单</p>
         </div>
       </template>
     </section>
-    <section>
-      <h2 data-icon="wire"><label for="netQuery">网络高亮</label></h2>
-      <div class="search" data-icon="search"><input type="search" id="netQuery" placeholder="搜索网络名或实例" autocomplete="off"></div>
+
+    <section class="inspector-net">
+      <h2 data-icon="wire"><label for="netQuery">网络高亮与邻域</label></h2>
+      <div class="search" data-icon="search">
+        <input type="search" id="netQuery" placeholder="搜索网络名或实例" autocomplete="off">
+      </div>
       <datalist id="nets"></datalist>
       <div class="detail-actions">
-        <button id="focus" data-icon="focus">打开邻域</button>
-        <button id="unfocus" data-icon="back">回到全图</button>
+        <button id="focus" type="button" data-icon="focus">打开邻域</button>
+        <button id="unfocus" type="button" data-icon="back">回到全图</button>
       </div>
       <div id="fullScopePrompt" hidden>
         <p id="fullScopeCopy"></p>
@@ -177,6 +340,7 @@
       </div>
       <div id="diagnostic"></div>
     </section>
+
     <section id="liveFocusPanel" class="live-focus-panel" aria-labelledby="liveFocusHeading" hidden>
       <h2 id="liveFocusHeading" data-icon="focus">查看网络邻域</h2>
       <form id="liveFocusForm">
@@ -188,28 +352,62 @@
       <p id="liveFocusStatus" role="status"></p>
       <div id="liveFocusResult" hidden></div>
     </section>
-    <section>
-      <h2 data-icon="signal">信号<small id="portCount"></small></h2>
-      <div class="signals"><button id="addPort" data-icon="plus">端口</button><button id="addNet" data-icon="plus">网络</button></div>
-      <div class="signals" aria-label="信号显示">
-        <button id="toggleSignalVisibility" type="button" disabled>隐藏所选信号</button>
-        <button id="restoreSignalVisibility" type="button" disabled>恢复全部</button>
-      </div>
-      <p id="signalVisibilityInfo" aria-live="polite" hidden></p>
-      <div id="ports"></div>
-      <details id="signalNets"><summary id="signalNetCount">内部网络（0）</summary><div id="signalNetRows"></div></details>
-    </section>
+
     <details class="hint">
-      <summary data-icon="bulb">连线提示</summary>
-      <p>连线模式下，可从输入引脚反向拉线、点已有导线接分支。位选和拼接可在检查器中填写。</p>
+      <summary data-icon="bulb">操作技巧</summary>
+      <p>左键拖空白可框选多选；按住空格或鼠标中键拖动画布平移；连线模式支持反向拉线与点击导线接分支；右键画布元素可直达常用操作。</p>
     </details>
   </aside>
 </div>
+
 <footer>
   <div class="status-wrap" data-icon="check"><span id="status" role="status">载入工程…</span></div>
+  <span id="cursorCoords" class="mono-dim" aria-hidden="true"></span>
   <span id="counts"></span>
-  <button id="gridSettings" data-icon="grid" title="调整网格吸附与步长"><span id="gridStatus"></span></button>
+  <button id="gridSettings" type="button" data-icon="grid" title="调整网格吸附与步长"><span id="gridStatus"></span></button>
 </footer>
+
+<div id="toastHost" class="toast-host" aria-live="polite"></div>
+<div id="contextMenu" class="context-menu" role="menu" hidden></div>
+
+<dialog id="commandPalette" class="cmd-dialog" aria-label="全局命令与符号搜索">
+  <div class="cmd-input-wrap" data-icon="search">
+    <input id="cmdInput" type="search" placeholder="输入实例名、端口、网络名或命令（如 布局、深色、SVG、分屏）…" autocomplete="off" spellcheck="false">
+    <kbd>Esc</kbd>
+  </div>
+  <ul id="cmdList" class="cmd-list" role="listbox"></ul>
+  <div class="cmd-footer">
+    <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+    <span><kbd>Enter</kbd> 执行 / 定位</span>
+    <span><kbd>Esc</kbd> 关闭</span>
+  </div>
+</dialog>
+
+<dialog id="modalPromptDialog" class="modal-prompt" aria-labelledby="modalPromptTitle">
+  <form id="modalPromptForm">
+    <h2 id="modalPromptTitle">确认操作</h2>
+    <p id="modalPromptMessage"></p>
+    <input id="modalPromptInput" type="text" autocomplete="off" spellcheck="false" hidden>
+    <div class="buttons">
+      <button type="button" id="modalPromptCancel">取消</button>
+      <button type="submit" id="modalPromptOk" class="primary">确定</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pictureWireStyleDialog" aria-labelledby="pictureWireStyleTitle"><form id="pictureWireStyleForm">
+  <h2 id="pictureWireStyleTitle">图线样式</h2>
+  <p id="pictureWireStyleHint">只影响图稿，不改变 KDB 连接。</p>
+  <div id="pictureWirePreviewBox" class="wire-style-preview" aria-hidden="true">
+    <svg viewBox="0 0 280 34"><line id="pictureWirePreviewLine" x1="18" y1="17" x2="262" y2="17" stroke="#b14ba2" stroke-width="2.1" stroke-dasharray="7 4" stroke-linecap="round"/></svg>
+  </div>
+  <div class="wire-style-grid">
+    <label>颜色<input type="color" id="pictureWireColor" value="#b14ba2"></label>
+    <label>线宽<input type="number" id="pictureWireWidth" min="0.5" max="12" step="0.1" value="2.1" required></label>
+    <label>线型<select id="pictureWirePattern"><option value="dash">虚线</option><option value="solid">实线</option></select></label>
+  </div>
+  <div class="buttons"><button id="pictureWireStyleCancel" type="button">取消</button><button type="submit" class="primary">应用</button></div>
+</form></dialog>
 
 <dialog id="liveKdbDialog" aria-labelledby="liveKdbHeading"><form id="liveKdbForm">
 <h2 id="liveKdbHeading">打开 Verdi KDB 实时视图</h2>
@@ -233,12 +431,14 @@
 <label>Verilog / SystemVerilog<input id="stdModelFiles" type="file" accept=".v,.sv" multiple required></label>
 <div class="buttons"><button type="button" id="closeModelLibrary">取消</button><button id="submitModelLibrary" type="submit" class="primary">导入模型</button></div>
 </form></dialog>
+
 <dialog id="sourceDialog"><form id="sourceForm">
 <h2><span id="sourceEditTitle"></span></h2><p>仅关联代码视图，不会改写原文件、重新综合或替换当前画布。</p>
 <label>选择本地 .v / .sv<input id="sourceFile" type="file" accept=".v,.sv"></label>
 <label>或粘贴代码<textarea id="sourceEditor" rows="12" spellcheck="false" required></textarea></label>
-<div class="buttons"><button type="button" id="closeSourceEdit">取消</button><button id="submitSource" class="primary">保存关联</button></div>
+<div class="buttons"><button type="button" id="closeSourceEdit">取消</button><button id="submitSource" type="submit" class="primary">保存关联</button></div>
 </form></dialog>
+
 <dialog id="importDialog"><form id="importForm"><h2>导入工程</h2><p>文件只交给本机进程处理。导入会替换当前打开的工程。</p>
 <label for="hdlFiles">Verilog / SystemVerilog （可分批添加）</label>
 <input id="hdlFiles" type="file" accept=".v,.sv" multiple aria-describedby="importPickHelp">
@@ -250,19 +450,22 @@
 <label>顶层名（留空自动识别）<input id="topName" placeholder="例如 example_top"></label>
 <label>或打开 Canvas 工程 / Yosys JSON<input id="jsonFile" type="file" accept=".json"></label>
 <div class="buttons"><button type="button" id="openVerdi">导入 Verdi · KDB / TSV</button><button type="button" id="closeImport">取消</button><button type="submit" class="primary" id="submitImport">导入并布局</button></div></form></dialog>
+
 <dialog id="projectSaveDialog" aria-labelledby="projectSaveTitle"><form id="projectSaveForm">
-<h2 id="projectSaveTitle">保存 Canvas 工程</h2>
-<p>保存可重新打开并编辑的 .canvas.json，包括层级、连线和布局。</p>
-<label class="project-source-opt"><input id="includeProjectSource" type="checkbox" aria-describedby="projectSourceHelp">附带 Verilog / SystemVerilog 源码</label>
-<p id="projectSourceHelp">默认不保存已存的 RTL 源码、标准单元仿真模型和手动附加的代码，也不写入这些源码记录的文件名和行号。勾选后会附带这些已存代码，不保证包含原始文件全文。</p>
-<p>未附带源码不等于脱敏：模块名、信号名、参数、连线、注释等仍会保存。分享前请检查。</p>
-<p id="projectSaveError" class="err" role="alert" hidden></p>
-<div class="buttons"><button id="cancelProjectSave" type="button">取消</button><button id="downloadProject" type="submit" class="primary">下载 JSON</button></div>
+  <h2 id="projectSaveTitle">保存 Canvas 工程</h2>
+  <p>保存可重新打开并编辑的 .canvas.json，包括层级、连线和布局。</p>
+  <label class="project-source-opt"><input id="includeProjectSource" type="checkbox" aria-describedby="projectSourceHelp">附带 Verilog / SystemVerilog 源码</label>
+  <p id="projectSourceHelp">默认不保存已存的 RTL 源码、标准单元仿真模型和手动附加的代码，也不写入这些源码记录的文件名和行号。勾选后会附带这些已存代码，不保证包含原始文件全文。</p>
+  <p>未附带源码不等于脱敏：模块名、信号名、参数、连线、注释等仍会保存。分享前请检查。</p>
+  <p id="projectSaveError" class="err" role="alert" hidden></p>
+  <div class="buttons"><button id="cancelProjectSave" type="button">取消</button><button id="downloadProject" type="submit" class="primary">下载 JSON</button></div>
 </form></dialog>
+
 <dialog id="verdiDialog"><form id="verdiForm"><h2>导入 Verdi RTL</h2><p id="verdiHelp"></p>
 <div id="nativeKdb"><label>.daidir（相对于配置目录）<input id="kdbDir" placeholder="run/simv.daidir"></label><label>根实例完整路径<input id="kdbRoot" placeholder="example_top"></label><label>根层网络完整路径<input id="kdbNet" placeholder="example_top.sample_link"></label><label>下钻层数<select id="kdbDepth"><option>1</option><option selected>2</option></select></label></div>
 <label>或导入 Verdi 导出的连接快照（.npi.tsv）<input id="kdbSnapshot" type="file" accept=".tsv"></label>
-<div class="buttons"><button type="button" id="closeVerdi">取消</button><button class="primary">导入 Verdi</button></div></form></dialog>
+<div class="buttons"><button type="button" id="closeVerdi">取消</button><button type="submit" class="primary">导入 Verdi</button></div></form></dialog>
+
 <dialog id="symbolDialog"><form id="symbolForm">
 <h2>器件符号编辑器</h2>
 <p>符号和引脚位置只影响画法，不修改单元功能或电气连接。</p>
@@ -283,6 +486,15 @@
     <button id="symbolPolyline" type="button" data-symbol-tool="poly" aria-pressed="false">折线</button>
     <button id="drawPinMode" type="button" data-symbol-tool="pin" aria-pressed="false">引脚</button>
     <button id="customMux" type="button" title="使用二选一 MUX 的初始符号">MUX 模板</button>
+  </div>
+  <div class="symbol-compose" role="group" aria-label="从符号库插入轮廓">
+    <label>从符号库插入<select id="symbolSource"></select></label>
+    <svg id="symbolSourcePreview" viewBox="0 0 100 100" aria-label="符号库来源预览"></svg>
+    <button id="insertSymbolComponent" type="button">整组插入</button>
+    <button id="insertSymbolPieces" type="button">拆成轮廓插入</button>
+    <button id="symbolSplitComponent" type="button" disabled>拆分选中组件</button>
+    <small>只复制轮廓，不复制引脚、文字或逻辑。可多次插入并组合。</small>
+    <small id="symbolComposeNote" aria-live="polite"></small>
   </div>
   <div class="symbol-layout">
     <div class="symbol-edit-area">
@@ -310,6 +522,7 @@
 <p id="symbolError" class="err" role="alert" hidden></p>
 <div class="buttons"><button type="button" id="closeSymbol">取消</button><button type="submit" id="saveSymbol" class="primary">保存符号</button></div>
 </form></dialog>
+
 <dialog id="stdDialog"><form id="stdForm">
 <h2>新建标准单元</h2><p>定义一个可重复例化的库单元。本处只定义外部引脚；仿真或综合仍需对应的 Verilog 模型或库。</p>
 <label>单元类型名<input id="stdName" placeholder="例如 CUSTOM_MUX4" required maxlength="100" pattern="[A-Za-z_][A-Za-z0-9_$]*"></label>
@@ -317,56 +530,82 @@
 <div id="stdPorts"></div><button type="button" id="addStdPin">＋ 添加引脚</button><p id="stdError" class="err" role="alert" hidden></p>
 <div class="buttons"><button type="button" id="closeStd">取消</button><button type="submit" id="saveStd" class="primary">保存单元</button></div>
 </form></dialog>
+
 <dialog id="settingsDialog"><form method="dialog" id="settingsForm">
 <h2>画布设置</h2>
-<section class="appearance">
-  <div class="setting-row">
-    <div><label for="motionLevel">界面动效</label><p id="motionHelp">选择缩放和切换速度。拖动与连线即时响应。</p></div>
-    <select id="motionLevel" aria-describedby="motionHelp">
-      <option value="fast">轻快</option><option value="soft">柔和</option><option value="off">关闭</option>
+<div class="settings-grid">
+  <div class="settings-col">
+    <section class="appearance">
+      <div class="setting-row setting-select-row">
+        <div><label for="motionLevel">界面动效</label><p id="motionHelp">选择缩放和切换速度。拖动与连线即时响应。</p></div>
+        <select id="motionLevel" aria-describedby="motionHelp">
+          <option value="fast">轻快</option><option value="soft">柔和</option><option value="off">关闭</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <div><label for="monoInk">黑白线稿</label><p id="monoInkHelp">画布变为白底黑线，图形不填色；SVG 导出同样生效。</p></div>
+        <input id="monoInk" type="checkbox" role="switch" aria-describedby="monoInkHelp">
+      </div>
+    </section>
+    <fieldset class="stroke-settings" aria-describedby="strokeHelp">
+    <legend>线条粗细</legend>
+    <p id="strokeHelp">画布和 SVG 导出即时更新。总线和选中的连线仍会更粗。仅保存到当前浏览器，不改变工程或 Verilog。</p>
+    <div class="stroke-fields">
+      <label for="strokeGate">通用门和触发器<input id="strokeGate" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
+      <label for="strokeStandard">导入 / 自建标准单元<input id="strokeStandard" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
+      <label for="strokeModule">子模块实例<input id="strokeModule" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
+      <label for="strokeWire">电气连线<input id="strokeWire" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
+    </div>
+    <button id="resetStrokeWidths" type="button">恢复默认粗细</button>
+    </fieldset>
+  </div>
+  <div class="settings-col">
+    <fieldset id="canvasProperties" class="stroke-settings">
+    <legend>画布属性</legend>
+    <div class="setting-row setting-select-row">
+      <label for="canvasGridStyle">网格样式</label>
+      <select id="canvasGridStyle"><option value="dots">点阵</option><option value="lines">方格线</option><option value="none">不显示</option></select>
+    </div>
+    <div class="setting-row">
+      <div><label for="canvasBackground">画布底色</label><p id="canvasBgHelp">深、浅主题分别记忆；黑白线稿固定白底。仅影响屏幕显示。</p></div>
+      <div class="canvas-color-controls"><input type="color" id="canvasBackground" aria-describedby="canvasBgHelp"><button id="canvasBgReset" type="button" title="恢复当前主题的默认画布底色">随主题</button></div>
+    </div>
+    <div class="setting-row">
+      <div><label for="canvasBlankPan">空白处拖动平移</label><p>默认关闭。选择模式下拖空白可框选；中键、空格或平移工具仍可随时平移。</p></div>
+      <input id="canvasBlankPan" type="checkbox" role="switch">
+    </div>
+    <div class="setting-row">
+    <div><label for="gridSnap">拖动吸附网格</label><p id="gridHelp">开启后按下方的步长对齐。只在手动拖动或新放置器件时对齐，不改变现有位置或网络连接。</p></div>
+    <input id="gridSnap" type="checkbox" role="switch" aria-describedby="gridHelp">
+    </div>
+    <div class="setting-row">
+    <div><label for="smartGuide">对齐参考线</label><p id="smartGuideHelp">拖动接近其他对象的边缘或相连引脚时显示参考线，并轻微吸附。</p></div>
+    <input id="smartGuide" type="checkbox" role="switch" aria-describedby="smartGuideHelp">
+    </div>
+    <div class="grid-step-panel">
+    <label for="gridStepChoice">网格步长（画布单位）</label>
+    <select id="gridStepChoice" aria-describedby="gridStepHelp">
+    <option value="5">5 · 精细</option><option value="10">10 · 较细</option>
+    <option value="20" selected>20 · 默认</option><option value="40">40 · 粗略</option>
+    <option value="custom">自定义…</option>
     </select>
+    <div id="gridCustomRow" hidden><label for="gridCustomStep">自定义步长</label><input id="gridCustomStep" type="number" inputmode="numeric" min="1" max="200" step="1" required disabled aria-describedby="gridStepHelp"></div>
+    <p id="gridStepHelp">1–200 的整数，点「完成」生效。隐藏网格不关闭吸附，不会移动已有器件。</p>
+    </div>
+    </fieldset>
+    <div class="setting-row">
+    <div><label for="autoReroute">自动布局时重排手动走线</label><p id="autoRerouteHelp">默认保留你拖过的走线。开启后，点击自动布局时会先确认是否恢复为自动走线。</p></div>
+    <input id="autoReroute" type="checkbox" role="switch" aria-describedby="autoRerouteHelp">
+    </div>
+    <div class="setting-row settings-shortcut-row">
+      <div><label>键盘快捷键</label><p>查看当前键位、修改、清除或恢复默认。</p></div>
+      <button type="button" id="editShortcuts" data-icon="keyboard">自定义快捷键</button>
+    </div>
   </div>
-  <div class="setting-row">
-    <div><label for="monoInk">黑白线稿</label><p id="monoInkHelp">画布变为白底黑线，图形不填色；SVG 导出同样生效。</p></div>
-    <input id="monoInk" type="checkbox" role="switch" aria-describedby="monoInkHelp">
-  </div>
-</section>
-<fieldset class="stroke-settings" aria-describedby="strokeHelp">
-<legend>线条粗细</legend>
-<p id="strokeHelp">画布和 SVG 导出即时更新。总线和选中的连线仍会更粗。仅保存到当前浏览器，不改变工程或 Verilog。</p>
-<div class="stroke-fields">
-  <label for="strokeGate">通用门和触发器<input id="strokeGate" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
-  <label for="strokeStandard">导入 / 自建标准单元<input id="strokeStandard" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
-  <label for="strokeModule">子模块实例<input id="strokeModule" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
-  <label for="strokeWire">电气连线<input id="strokeWire" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
 </div>
-<button id="resetStrokeWidths" type="button">恢复默认粗细</button>
-</fieldset>
-<div class="setting-row">
-<div><label for="gridSnap">拖动吸附网格</label><p id="gridHelp">开启后按下方的步长对齐。只在手动拖动或新放置器件时对齐，不改变现有位置、网络连接或画布平移。</p></div>
-<input id="gridSnap" type="checkbox" role="switch" aria-describedby="gridHelp">
-</div>
-<div class="setting-row">
-<div><label for="smartGuide">对齐参考线</label><p id="smartGuideHelp">拖动接近其他对象的边缘或中心时显示参考线，并轻微吸附。可与网格吸附分别开关。</p></div>
-<input id="smartGuide" type="checkbox" role="switch" aria-describedby="smartGuideHelp">
-</div>
-<div class="setting-row">
-<div><label for="autoReroute">自动布局时重排手动走线</label><p id="autoRerouteHelp">默认保留你拖过的走线。开启后，点击自动布局时会先确认是否恢复为自动走线。</p></div>
-<input id="autoReroute" type="checkbox" role="switch" aria-describedby="autoRerouteHelp">
-</div>
-<div class="grid-step-panel">
-<label for="gridStepChoice">网格步长（画布单位）</label>
-<select id="gridStepChoice" aria-describedby="gridStepHelp">
-<option value="5">5 · 精细</option><option value="10">10 · 较细</option>
-<option value="20" selected>20 · 默认</option><option value="40">40 · 粗略</option>
-<option value="custom">自定义…</option>
-</select>
-<div id="gridCustomRow" hidden><label for="gridCustomStep">自定义步长</label><input id="gridCustomStep" type="number" inputmode="numeric" min="1" max="200" step="1" required disabled aria-describedby="gridStepHelp"></div>
-<p id="gridStepHelp">自定义可填 1–200 的整数。点「完成」生效，不会移动已放好的器件。</p>
-</div>
-<div class="setting-row"><div><label>键盘快捷键</label><p>查看当前键位、修改、清除或恢复默认。</p></div><button type="button" id="editShortcuts">自定义快捷键</button></div>
 <div class="buttons"><button type="submit" class="primary">完成</button></div>
 </form></dialog>
+
 <dialog id="arrangeDialog" aria-labelledby="arrangeTitle">
   <h2 id="arrangeTitle">对齐所选对象</h2>
   <p id="arrangeCount"></p>
@@ -382,8 +621,9 @@
   </div>
   <p>等距分布至少选择三个对象；首尾不移动。端口按接点对齐。</p>
   <p id="arrangeError" role="alert"></p>
-  <div class="buttons"><button type="button" id="arrangeClose">完成</button></div>
+  <div class="buttons"><button type="button" id="arrangeClose" class="primary">完成</button></div>
 </dialog>
+
 <dialog id="createPortDialog" aria-labelledby="createPortTitle">
 <form id="createPortForm">
   <h2 id="createPortTitle">添加端口</h2>
@@ -398,9 +638,10 @@
   </select>
   <label for="createPortWidth">位宽</label>
   <input id="createPortWidth" type="number" value="1" min="1" max="4096" step="1" required>
-  <p id="createPortError" class="muted" role="alert"></p>
+  <p id="createPortError" class="warn" role="alert"></p>
   <div class="buttons"><button type="button" id="cancelCreatePort">取消</button><button type="submit" class="primary">添加</button></div>
 </form></dialog>
+
 <dialog id="createNetDialog" aria-labelledby="createNetTitle">
 <form id="createNetForm">
   <h2 id="createNetTitle">添加内部网络</h2>
@@ -410,19 +651,18 @@
   <label for="createNetWidth">位宽</label>
   <input id="createNetWidth" type="number" required min="1" max="4096" step="1" value="1">
   <p id="createNetError" class="warn" role="alert"></p>
-  <div class="dialog-actions">
-    <button id="cancelCreateNet" type="button">取消</button>
-    <button type="submit">添加</button>
+  <div class="buttons"><button id="cancelCreateNet" type="button">取消</button><button type="submit" class="primary">添加</button></div>
+</form></dialog>
+
+<dialog id="shortcutDialog" class="shortcut-dialog" aria-labelledby="shortcutTitle">
+  <h2 id="shortcutTitle">键盘快捷键 · 0.4.2</h2>
+  <p>点击「修改」并按下新组合。设置保存在当前浏览器，不会写进工程。Esc 固定用于取消，不能改绑；按住 <kbd>Space</kbd> 或鼠标中键可随时拖动画布平移。</p>
+  <p id="shortcutNotice" role="status" aria-live="polite"></p>
+  <ul id="shortcutList" aria-label="当前绑定与默认键"></ul>
+  <div class="buttons">
+    <button id="resetShortcuts" type="button">恢复默认</button>
+    <button id="closeShortcuts" type="button" class="primary">完成</button>
   </div>
-</form>
-</dialog>
-<dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
-<h2 id="shortcutTitle">快捷键</h2>
-<p>点击「修改」并按下新组合。设置保存在当前浏览器，不会写进工程。浏览器或系统保留的组合可能无法使用。</p>
-<p>输入框及其他对话框保留原有键盘行为。进入/返回层级和移动视野前，先点击画布。Esc 固定用于取消，不能改绑。</p>
-<p id="shortcutNotice" role="status" aria-live="polite"></p>
-<ul id="shortcutList" aria-label="当前绑定与默认键"></ul>
-<div class="buttons"><button id="resetShortcuts" type="button">恢复默认</button><button id="closeShortcuts" type="button" class="primary">完成</button></div>
 </dialog>
 </div>
 <div id="verdiWorkspace" role="tabpanel" aria-labelledby="verdiWorkspaceTab" hidden></div>

@@ -64,7 +64,7 @@ def run(args, cwd, timeout=90):
                            timeout=timeout, check=False, encoding="utf-8", errors="replace")
     except FileNotFoundError as e: raise ValueError("Dependency not found: "+str(args[0])) from e
     except subprocess.TimeoutExpired as e: raise ValueError("Tool exceeded "+str(timeout)+" seconds") from e
-    if out.returncode: raise ValueError((out.stderr+"\n"+out.stdout).strip()[-5000:])
+    if out.returncode: raise ValueError((out.stderr.strip()[-5000:]+"\n"+out.stdout.strip()[-4200:]).strip())
     return out.stdout
 def yosys(script, cwd):
     cmd=os.environ.get("DIGITAL_CANVAS_YOSYS") or shutil.which("yosys") or shutil.which("yowasp-yosys")
@@ -129,7 +129,7 @@ def project_download(p,include_source=False):
                 out[field]={n:graph_record(item,keys) for n,item in mod[field].items()}
         mods[name]=out
     result=pick(p,{"version","top","revision","positions","port_positions","cell_geometry",
-                       "wire_routes","wire_tracks","wire_junctions","symbols","figures","cell_groups"})
+                       "wire_routes","wire_tracks","wire_junctions","wire_layout","symbols","figures","cell_groups"})
     result["design"]={"modules":mods}
     if "verdi_connectivity_pilot" in p:
         # Preserve read-only semantics and hierarchical instance paths. The
@@ -224,18 +224,18 @@ def import_model_library(p,files,label=""):
     if not isinstance(files,list) or not 1<=len(files)<=60:raise ValueError("Select 1-60 model files")
     if p.get("verdi_connectivity_pilot"):raise ValueError("Cannot register an editable library in a Verdi connectivity snapshot")
     label=group_label(label,"Verilog models")
+    records=diagnostic_files("model","model","sv",[f.get("file") if isinstance(f,dict) else "" for f in files],len(files))
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp); steps=[]
         for i,item in enumerate(files):
             if not isinstance(item,dict) or not isinstance(item.get("text"),str):raise ValueError("Invalid model file")
             text=item["text"]
-            masked=HDL_MASK.sub(lambda m:re.sub(r"[^\r\n]"," ",m.group()),text)
-            if re.search(r"\x60\s*include\b|\$(?:readmem[bh]|fopen)\s*\(",masked):
-                raise ValueError("Select self-contained model files; includes/readmem/fopen are disabled")
             temporary=f"model{i}.sv"
+            located_guard(text,records,temporary)
             (work/temporary).write_text(text,encoding="utf-8")
-            steps.append("read_verilog -sv -lib -noautowire "+temporary)
-        yosys("; ".join(steps+["write_json models.json"]),work)
+            steps.extend(["log DCV:read:"+temporary,"read_verilog -sv -lib -noautowire "+temporary,"log DCV:done"])
+        try:yosys("; ".join(steps+["write_json models.json"]),work)
+        except ValueError as exc:raise tool_diagnostic(str(exc),records) from None
         definitions=json.loads((work/"models.json").read_text(encoding="utf-8"))["modules"]
     if not definitions:raise ValueError("No Verilog modules found in the selected model files")
     mods=p["design"]["modules"]
@@ -277,6 +277,58 @@ def bind_model_files(p,files):
         if t not in duplicates:set_source(p,t,rec)
     return {"matched":sorted(matches.keys()-duplicates),"ambiguous":sorted(duplicates)}
 
+class ImportDiagnostic(ValueError):
+    """Track original display names separately from safe temporary paths."""
+    def __init__(self,message,details="",locations=None):
+        self.details=details or message
+        self.locations=locations or []
+        super().__init__(message)
+
+def diagnostic_files(kind,stem,suffix,names,count):
+    table={}
+    for i in range(count):
+        raw=names[i] if i<len(names) else ""
+        val=raw.replace("\\","/") if isinstance(raw,str) else ""
+        if val.startswith("/") or re.match(r"^[a-z]:",val,re.I):val=val.rsplit("/",1)[-1]
+        val=re.sub(r"[\x00-\x1f\x7f]"," ",val).strip()[:512]
+        title={"hdl":"RTL","lib":"Liberty","model":"单元模型"}[kind]
+        table[f"{stem}{i}.{suffix}"]={"kind":kind,"index":i,"file":val or f"{title} 第 {i+1} 项"}
+    labels=[x["file"] for x in table.values()]
+    for x in table.values():
+        if labels.count(x["file"])>1:x["file"]+=f"（第 {x['index']+1} 项）"
+    return table
+
+def tool_diagnostic(raw,table):
+    pattern=re.compile(r"(?<![\w.])(?:\.[/\\])?("+ "|".join(map(re.escape,table))+r")(?![\w.])(?::(\d+)(?:[.:](\d+))?)?",re.I)
+    def loc(m):
+        return {**table[m[1].lower()],"line":int(m[2]) if m[2] else None,"column":int(m[3]) if m[3] else None}
+    def replace(m):
+        return table[m[1].lower()]["file"]+(f":{m[2]}" if m[2] else "")+(f":{m[3]}" if m[3] else "")
+    lines=[v.strip() for v in raw.splitlines() if v.strip()]
+    errors=[v for v in lines if re.search(r"\b(error|fatal)\b",v,re.I)]
+    primary=next((v for v in errors if pattern.search(v)),next(iter(errors or lines),"导入失败"))
+    where=[loc(m) for m in pattern.finditer(primary)]
+    headline=pattern.sub(replace,primary)
+    if not where:
+        # Some reader versions omit the filename on an error (notably Liberty).
+        # An unmatched, whole-line marker means this specific read never finished.
+        stages=[v for v in lines if v=="DCV:done" or v.startswith("DCV:read:") and v[9:] in table]
+        if stages and stages[-1]!="DCV:done":
+            rec=table[stages[-1][9:]]
+            row=re.search(r"\bline\s+(\d+)",primary,re.I)
+            where=[{**rec,"line":int(row[1]) if row else None,"column":None}]
+            headline=rec["file"]+(f":{row[1]}" if row else "")+": "+headline
+    return ImportDiagnostic(headline,pattern.sub(replace,raw),where)
+
+def located_guard(src,table,key):
+    masked=HDL_MASK.sub(lambda m:re.sub(r"[^\r\n]"," ",m.group()),src)
+    hit=re.search(r"\x60\s*include\b|\$(?:readmem[bh]|fopen)\s*\(",masked)
+    if hit:
+        line=src.count("\n",0,hit.start())+1
+        col=hit.start()-src.rfind("\n",0,hit.start())
+        loc={**table[key],"line":line,"column":col}
+        raise ImportDiagnostic(f"{loc['file']}:{line}:{col}: 请使用自包含源码；不支持 include/readmem/fopen。",locations=[loc])
+
 def import_hdl(sources,libs=None,top="",source_names=None,lib_info=None):
     if libs is None:libs=[]
     if not isinstance(sources,list) or not sources: raise ValueError("Select at least one Verilog file")
@@ -284,20 +336,23 @@ def import_hdl(sources,libs=None,top="",source_names=None,lib_info=None):
     if top: name(top)
     source_names=[] if source_names is None else source_names
     if not isinstance(source_names,list):raise ValueError("Invalid source names")
-    groups=lib_groups(libs,[] if lib_info is None else lib_info)
+    meta=[] if lib_info is None else lib_info
+    groups=lib_groups(libs,meta)
+    files={**diagnostic_files("hdl","design","sv",source_names,len(sources)),
+           **diagnostic_files("lib","lib","lib",[m.get("file","") if isinstance(m,dict) else "" for m in meta],len(libs))}
     with tempfile.TemporaryDirectory() as d:
         d=Path(d); steps=[]
         for i,lib in enumerate(libs):
             (d/f"lib{i}.lib").write_text(lib,encoding="utf-8")
-            steps.append(f"read_liberty -lib lib{i}.lib")
+            steps.extend([f"log DCV:read:lib{i}.lib",f"read_liberty -lib lib{i}.lib","log DCV:done"])
         for i,src in enumerate(sources):
             # Files are explicitly selected. No host include lookup via HTTP imports.
-            stripped=re.sub(r'/\*.*?\*/|//[^\n]*','',src,flags=re.S)
-            if re.search(r"\x60\s*include\b|\$(?:readmem[bh]|fopen)\s*\(",stripped): raise ValueError("Import a self-contained source or an exported Yosys JSON (include/readmem/fopen disabled)")
+            located_guard(src,files,f"design{i}.sv")
             (d/f"design{i}.sv").write_text(src,encoding="utf-8")
-            steps.append(f"read_verilog -sv -noautowire design{i}.sv")
+            steps.extend([f"log DCV:read:design{i}.sv",f"read_verilog -sv -noautowire design{i}.sv","log DCV:done"])
         steps.extend(["hierarchy "+("-top "+top if top else "-auto-top"),"proc","write_json graph.json"])
-        yosys("; ".join(steps),d)
+        try:yosys("; ".join(steps),d)
+        except ValueError as exc:raise tool_diagnostic(str(exc),files) from None
         result=json.loads((d/"graph.json").read_text(encoding="utf-8"))
     p=import_json(result,top)
     take_rtl_sources(p,sources,source_names)
@@ -454,6 +509,12 @@ def route_key(edge):
         raise ValueError("连线端点无效")
     return json.dumps(edge, ensure_ascii=False, separators=(",",":"))
 
+def route_taps(value,limit):
+    # Indices of previously established branch departures, never connections.
+    if not isinstance(value,list) or len(value)>limit or any(type(i) is not int or not 0<=i<limit for i in value):
+        raise ValueError("分支标记位置无效")
+    return list(dict.fromkeys(value))
+
 def route_bend(value):
     # Keep legacy [x, y] geometry readable; new routes preserve their orthogonal tracks.
     if isinstance(value,list):
@@ -461,9 +522,12 @@ def route_bend(value):
     if not isinstance(value,dict) or value.get("first") not in ("h","v"):
         raise ValueError("走线方向无效")
     tracks=value.get("tracks")
-    if not isinstance(tracks,list) or len(tracks) not in (1,2,3,4,5,6,7):
+    if not isinstance(tracks,list) or not 1<=len(tracks)<=256:
         raise ValueError("走线中间段数量无效")
-    return dict(first=value["first"],tracks=[visual_number(n) for n in tracks])
+    result=dict(first=value["first"],tracks=[visual_number(n) for n in tracks])
+    if value.get("free") is True:
+        result.update(free=True,taps=route_taps(value.get("taps",[]),len(tracks)+5))
+    return result
 
 def junction_edges(p,m):
     return {route_key([a,b]):(a,b,w) for a,b,w in links(p,m)[0]}
@@ -491,6 +555,36 @@ def junction_no_cycle(routes,key,value):
         seen.add(target);target=route_key(routes[target]["trunk"])
     if target in seen:raise ValueError("分支接点不能形成环")
 
+def checked_wire_layout(p,m,entries):
+    """Display-only automatic paths. Never infer connectivity from coordinates."""
+    if not isinstance(entries,dict) or len(entries)>16384:
+        raise ValueError("自动走线缓存格式或数量无效")
+    valid=junction_edges(p,m)
+    result={}; parents={}
+    for key,rec in entries.items():
+        if key not in valid or not isinstance(rec,dict):
+            raise ValueError("缓存走线的端点不存在")
+        if "stubs" in rec:
+            ends=rec["stubs"]
+            if not isinstance(ends,list) or len(ends)!=4:raise ValueError("受阻线端点无效")
+            result[key]={"stubs":[visual_xy(q) for q in ends]}
+            continue
+        raw=rec.get("path")
+        if not isinstance(raw,list) or not 2<=len(raw)<=256:
+            raise ValueError("缓存路径长度无效")
+        pts=[visual_xy(q) for q in raw]
+        if any(a[0]!=b[0] and a[1]!=b[1] for a,b in zip(pts,pts[1:])):
+            raise ValueError("缓存路径必须正交")
+        result[key]={"path":pts}
+        if "taps" in rec:result[key]["taps"]=route_taps(rec["taps"],len(pts))
+        if "trunk" in rec:
+            parent=junction_value(valid,m,key,{"trunk":rec["trunk"],"anchor":pts[0]})
+            parents[key]=parent
+            result[key]["trunk"]=parent["trunk"]
+        if rec.get("relaxed") is True:result[key]["relaxed"]=True
+    for key,parent in parents.items():junction_no_cycle(parents,key,parent)
+    return result
+
 def annotation(value):
     if not isinstance(value,dict): raise ValueError("注释无效")
     kind=value.get("kind")
@@ -503,7 +597,12 @@ def annotation(value):
     if style not in ("solid","dash","dot"):raise ValueError("线型无效")
     text=value.get("text","")
     if not isinstance(text,str) or len(text)>1000:raise ValueError("文本最多 1000 字符")
-    return dict(kind=kind,x=x,y=y,width=w,height=h,stroke=stroke,style=style,text=text)
+    result=dict(kind=kind,x=x,y=y,width=w,height=h,stroke=stroke,style=style,text=text)
+    if "color" in value:
+        color=value["color"]
+        if not isinstance(color,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",color):raise ValueError("无效的标注颜色")
+        result["color"]=color
+    return result
 
 def visual_op(p,mod,m,o):
     k=o["op"]
@@ -518,6 +617,13 @@ def visual_op(p,mod,m,o):
         old=p.setdefault("wire_routes",{}).setdefault(mod,{})
         tracks=p.setdefault("wire_tracks",{}).setdefault(mod,{})
         joins=p.get("wire_junctions",{}).get(mod,{})
+        drops=o.get("junction_drops",[])
+        if not isinstance(drops,list) or len(drops)>4096 or any(not isinstance(child,str) for child in drops):
+            raise ValueError("Invalid visual junction releases")
+        for child in drops:
+            if child in joins and route_key(joins[child]["trunk"])!=key:
+                raise ValueError("Visual junction is not attached to this trunk")
+            joins.pop(child,None)
         if o.get("junction") is not None:
             join=junction_value(junction_edges(p,m),m,key,o["junction"])
             junction_no_cycle(joins,key,join)
@@ -530,6 +636,17 @@ def visual_op(p,mod,m,o):
             raise ValueError("手动走线最多 4096 条")
         path=route_bend(o["bend"])
         target,other=(old,tracks) if isinstance(path,list) else (tracks,old)
+        moves=o.get("junction_moves",{})
+        if not isinstance(moves,dict) or len(moves)>4096:
+            raise ValueError("Invalid visual junction moves")
+        if moves:
+            valid=junction_edges(p,m)
+            for child,anchor in moves.items():
+                if child not in joins or route_key(joins[child]["trunk"])!=key:
+                    raise ValueError("Visual junction is not attached to this trunk")
+                updated=junction_value(valid,m,child,{"trunk":o["edge"],"anchor":anchor})
+                junction_no_cycle(joins,child,updated)
+                joins[child]=updated
         target[key]=path;other.pop(key,None);joins.pop(key,None)
     elif k=="annotation":
         n=name(o["id"])
@@ -540,13 +657,15 @@ def visual_op(p,mod,m,o):
         figures[n]=annotation(o["value"])
 
 def load_visuals(p,raw):
-    for field in ("cell_geometry","wire_routes","wire_tracks","wire_junctions","figures"):
+    for field in ("cell_geometry","wire_routes","wire_tracks","wire_junctions","figures","wire_layout"):
         data=raw.get(field,{})
         if not isinstance(data,dict):raise ValueError("画布数据无效")
         for mn,entries in data.items():
             m=module(p,mn)
             if not isinstance(entries,dict):raise ValueError("模块画布数据无效")
-            if field=="wire_junctions":
+            if field=="wire_layout":
+                p.setdefault(field,{})[mn]=checked_wire_layout(p,m,entries)
+            elif field=="wire_junctions":
                 if len(entries)>4096:raise ValueError("分支接点最多 4096 条")
                 valid=junction_edges(p,m) if entries else {}
                 joins={key:junction_value(valid,m,key,value) for key,value in entries.items()}
@@ -685,6 +804,8 @@ def apply(p,mod,ops):
             if b: c["connections"][pin]=b
             else: c["connections"].pop(pin,None)
         elif k=="disconnect_wire":disconnect_wire(p,m,o["edge"])
+        elif k=="replace_wire_source":replace_wire_source(p,m,o["edge"],o["source"])
+        elif k=="replace_wire_load":replace_wire_load(p,m,o["edge"],o["load"])
         elif k=="remove_cell":
             del m["cells"][o["cell"]]; pos.pop(o["cell"],None)
             p.get("cell_geometry",{}).get(mod,{}).pop(o["cell"],None)
@@ -700,17 +821,100 @@ def apply(p,mod,ops):
             auto(p,mod)
         else: raise ValueError("Unknown operation: "+str(k))
     routes=[p.get(field,{}).get(mod,{}) for field in ("wire_routes","wire_tracks")]
-    if any(routes) and any(o["op"] in ("connect","disconnect_wire","remove_cell","remove_port") for o in ops):
+    if any(routes) and any(o["op"] in ("connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
         valid={route_key([a,b]) for a,b,_ in links(p,m)[0]}
         for bucket in routes:
             for key in bucket.keys()-valid:del bucket[key]
     joins=p.get("wire_junctions",{}).get(mod,{})
-    if joins and any(o["op"] in ("connect","disconnect_wire","remove_cell","remove_port") for o in ops):
+    if joins and any(o["op"] in ("connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
         valid_junctions=junction_edges(p,m)
         for key in list(joins):
             try:junction_value(valid_junctions,m,key,joins[key])
             except ValueError:del joins[key]
+    # Preserve the supplied layout for a single route edit, or for a new
+    # connection and its explicitly placed branch in one undo unit.
+    last=ops[-1]
+    plot=last["op"] in ("route_wire","replace_wire_source","replace_wire_load") and "wire_layout" in last
+    if plot and (len(ops)==1 or len(ops)==2 and ops[0]["op"] in ("connect","replace_wire_source") and last["op"]=="route_wire"):
+        p.setdefault("wire_layout",{})[mod]=checked_wire_layout(p,m,last["wire_layout"])
+    elif any(o["op"]=="symbol" for o in ops):
+        p.pop("wire_layout",None)
+    elif any(o["op"] not in ("annotation","source_view") for o in ops):
+        p.get("wire_layout",{}).pop(mod,None)
     return p
+
+def replace_wire_load(p,m,edge,replacement):
+    """Move only the active complete branch to one free compatible input."""
+    route_key(edge);route_key([edge[0],replacement])
+    driver,old=map(tuple,edge);new=tuple(replacement)
+    if old==new:return
+    if old[0]!="c" or new[0]!="c":raise ValueError("终点只可移到未占用的实例输入")
+    hits=[(a,w) for a,b,w in links(p,m)[0] if b==old]
+    if len(hits)!=1 or hits[0][0]!=driver:raise ValueError("旧连接不是完整的单驱动连线")
+    if driver[0]=="c":
+        c=m["cells"][driver[1]]
+        source=c["connections"].get(driver[2],[]) if dirs(p,c).get(driver[2])=="output" else []
+    elif driver[0]=="p" and driver[1]==driver[2] and m["ports"][driver[1]]["direction"]=="input":
+        source=m["ports"][driver[1]]["bits"]
+    else:source=[]
+    w=hits[0][1];a=m["cells"][old[1]];b=m["cells"][new[1]];bits=a["connections"].get(old[2],[])
+    if (not source or bits!=source or len(bits)!=w or len(set(bits))!=w or any(type(x) is not int for x in bits)
+        or dirs(p,a).get(old[2])!="input" or dirs(p,b).get(new[2])!="input"
+        or width(p,m,a,old[2])!=w or width(p,m,b,new[2])!=w or b["connections"].get(new[2])):
+        raise ValueError("需位序一致的完整旧连接，以及同位宽且未连线的新输入")
+    a["connections"].pop(old[2]);b["connections"][new[2]]=bits.copy()
+
+
+def replace_wire_source(p,m,edge,replacement):
+    """Change one complete load, never repoint the net or other loads."""
+    route_key(edge)
+    source,dest=map(tuple,edge)
+    route_key([replacement,edge[1]])
+    new=tuple(replacement)
+    if dest[0]!="c":raise ValueError("只能更换实例输入引脚的完整连接；输出端口请在检查器中编辑")
+    if source==new:return
+    hits=[(driver,w) for driver,load,w in links(p,m)[0] if load==dest]
+    if len(hits)!=1 or hits[0][0]!=source:
+        raise ValueError("旧连接不存在，或该输入含多驱动、拼接或位选。未修改任何连接。")
+    w=hits[0][1]
+    cell=m["cells"].get(dest[1],{})
+    old=cell.get("connections",{}).get(dest[2],[])
+    if dirs(p,cell).get(dest[2])!="input" or len(old)!=w or width(p,m,cell,dest[2])!=w:
+        raise ValueError("需选择单驱动、完整连接的实例输入引脚")
+    def driver(ep):
+        kind,n,k=ep
+        if kind=="p" and k==n:
+            port=m["ports"].get(n,{})
+            if port.get("direction")=="input":return port["bits"],len(port["bits"]),None
+        if kind=="c" and n in m["cells"]:
+            c=m["cells"][n]
+            if dirs(p,c).get(k)=="output":return c["connections"].get(k,[]),width(p,m,c,k),c
+        raise ValueError("新旧起点必须是模块输入端口或实例输出引脚")
+    prior,pw,_=driver(source)
+    if old!=prior or pw!=w or len(set(old))!=w or any(type(x) is not int for x in old):
+        raise ValueError("旧连接不是位序一致的完整信号；请在检查器中编辑")
+    bits,nw,out=driver(new)
+    if nw!=w or (bits and (len(bits)!=w or len(set(bits))!=w or any(type(x) is not int for x in bits))):
+        raise ValueError("新起点必须提供位宽相同、无常量的完整信号")
+    if bits:
+        wanted=set(bits)
+        for n,port in m["ports"].items():
+            if ("p",n,n)!=new and port["direction"] in ("input","inout") and wanted.intersection(port["bits"]):
+                raise ValueError("新网络存在其他驱动或双向端口，未修改连接")
+        for n,c in m["cells"].items():
+            ds=dirs(p,c)
+            for k,vec in c["connections"].items():
+                if ("c",n,k)!=new and ds.get(k)!="input" and wanted.intersection(vec):
+                    raise ValueError("新网络存在其他驱动或方向不明的引脚，未修改连接")
+    else:
+        if out is None:raise ValueError("新起点没有可连接的网络")
+        start=index_bits(m);bits=list(range(start,start+w))
+        n=len(m["netnames"])+1
+        while "net_"+str(n) in m["netnames"] or "net_"+str(n) in m["ports"]:n+=1
+        m["netnames"]["net_"+str(n)]={"bits":bits.copy(),"hide_name":0,"attributes":{}}
+        out["connections"][new[2]]=bits.copy()
+    cell["connections"][dest[2]]=bits.copy()
+
 
 def disconnect_wire(p,m,edge):
     # An SVG segment is not a net driver; disconnect the selected endpoint only.
@@ -1110,7 +1314,7 @@ def view(p,n,focus="",*,full=False):
         if not v.get("hide_name"):netmap.setdefault(tuple(v["bits"]),k)
     for k,v in m["ports"].items():netmap[tuple(v["bits"])]=k
     bitnames={}
-    for n2,v in m["netnames"].items():
+    for n2,v in (*m["netnames"].items(),*m["ports"].items()):
         if v.get("hide_name"):continue
         bs=v["bits"]; off=v.get("offset",0)
         for i,b in enumerate(bs):
@@ -1156,6 +1360,7 @@ def view(p,n,focus="",*,full=False):
       standard_cell_origins={k:("自建" if m2["attributes"].get("dcv_standard_cell") else "库单元")
           for k,m2 in p["design"]["modules"].items() if is_standard_cell(p,m2)},
       symbol_types={k:[{"name":n,"direction":v["direction"]} for n,v in m2["ports"].items()] for k,m2 in p["design"]["modules"].items() if is_standard_cell(p,m2) and m2["ports"]},
+      wire_layout=p.get("wire_layout",{}).get(n,{}),
       wire_routes=p.get("wire_routes",{}).get(n,{}),wire_tracks=p.get("wire_tracks",{}).get(n,{}),figures=p.get("figures",{}).get(n,{}),wire_junctions=p.get("wire_junctions",{}).get(n,{}),
       symbols=symbols,verdi_snapshot=bool(p.get("verdi_connectivity_pilot")),
       snapshot_omissions=(p.get("verdi_connectivity_pilot") or {}).get("omissions",0))
@@ -1208,10 +1413,10 @@ def bind_symbol(p,cell_type,value):
     if kind!="custom":raise ValueError("Unknown symbol type")
     paths=value.get("paths",[]); anchors=value.get("anchors",{})
     def percent(x):return type(x) in (int,float) and 0<=x<=100
-    if not isinstance(paths,list) or not 1<=len(paths)<=12 or any(
+    if not isinstance(paths,list) or not 1<=len(paths)<=48 or any(
         not isinstance(path,list) or not 2<=len(path)<=48 or any(
             not isinstance(point,list) or len(point)!=2 or not all(percent(v) for v in point) for point in path) for path in paths):
-        raise ValueError("Draw 1–12 strokes, with 2–48 points each at coordinates 0–100")
+        raise ValueError("Draw 1–48 strokes, with 2–48 points each at coordinates 0–100")
     placement=value.get("placement","legacy")
     if placement not in ("legacy","exact") or not isinstance(anchors,dict) or not anchors.keys()<=pins.keys():
         raise ValueError("引脚位置需要对应到真实引脚")
@@ -1230,8 +1435,18 @@ def bind_symbol(p,cell_type,value):
             else:raise ValueError("引脚坐标须在 0–100")
     if placement=="exact" and len(set(resolved))!=len(resolved):
         raise ValueError("同一边上的引脚不能占用同一个位置")
+    components=value.get("components",[])
+    if not isinstance(components,list) or len(components)>len(paths):
+        raise ValueError("无效的符号组件分组")
+    seen=set()
+    for ids in components:
+        if (not isinstance(ids,list) or not ids or
+            any(type(i) is not int or not 0<=i<len(paths) or i in seen for i in ids) or len(set(ids))!=len(ids)):
+            raise ValueError("轮廓只能属于一个组件")
+        seen.update(ids)
     lib[cell_type]={"kind":"custom","paths":copy.deepcopy(paths),"anchors":copy.deepcopy(anchors)}
     if placement=="exact":lib[cell_type]["placement"]=placement
+    if components:lib[cell_type]["components"]=copy.deepcopy(components)
 
 def is_standard_cell(p,m):
     # The Verdi viewer's black-box placeholders can be RTL operators or depth cutoffs.

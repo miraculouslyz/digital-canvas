@@ -59,6 +59,18 @@ try {
  await call('Page.navigate',{url});
  await until(()=>ev('document.querySelectorAll("#canvas [data-cell]").length===1'),'top rendered');
  const click=id=>ev("document.getElementById("+JSON.stringify(id)+").click()");
+ // Two duplicate real filenames: preserve ordinal, real line, and original project on failure.
+ await click('import');
+ const offer=async(code)=>ev("(()=>{const f=document.getElementById('hdlFiles'), dt=new DataTransfer();dt.items.add(new File(["+JSON.stringify(code)+"],'same block.sv'));f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));return f.files.length;})()");
+ await offer('module ok;endmodule');
+ await offer('module bad(input a);\nassign = a;\nendmodule');
+ await click('submitImport');
+ await until(()=>ev("!document.getElementById('importError').hidden"),'failed source error');
+ const diagnostic=await ev("document.getElementById('importError').textContent");
+ assert.match(diagnostic,/same block\.sv（第 2 项）:2/);
+ assert.doesNotMatch(diagnostic,/\bdesign[01]\.sv\b/);
+ assert.equal(await ev("document.querySelector('#hdlList [data-import-error-row=true]')===document.querySelector('#hdlList').children[1]"),true);
+ await click('closeImport');
  const open=()=>ev('document.querySelector("#projectSaveDialog").open');
  const checked=()=>ev('document.querySelector("#includeProjectSource").checked');
  const capture=async()=>{

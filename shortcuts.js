@@ -3,8 +3,8 @@ export const shortcutDefs={
  pointer:["选择工具","V"], wire:["连线工具","W"], line:["画直线","L"], rectangle:["画矩形","R"],
  ellipse:["画椭圆","O"], text:["添加文本框","T"], fit:["适应画布","F"],
  remove:["删除所选对象","Delete"], rename:["重命名选中实例","F2"],
- copy:["复制所选对象","Primary+C"], paste:["粘贴对象","Primary+V"], undo:["撤销编辑","Primary+Z"],
- save:["保存 Canvas 工程","Primary+S"], enter:["进入子模块","E"], parent:["返回上一级","Ctrl+E"],
+ copy:["复制所选对象","Primary+C"], paste:["粘贴对象","Primary+V"], undo:["撤销编辑","Primary+Z"], redo:["重做编辑","Primary+Y"],
+ save:["保存 Canvas 工程","Primary+S"], commandPalette:["全局搜索与命令","Primary+K"], enter:["进入子模块","E"], parent:["返回上一级","Ctrl+E"],
  panLeft:["视野向左","ArrowLeft"], panRight:["视野向右","ArrowRight"],
  panUp:["视野向上","ArrowUp"], panDown:["视野向下","ArrowDown"],
  mark:["标记选中网络","9"], unmark:["取消网络标记","0"],
@@ -50,10 +50,11 @@ function indexFor(map){return new Map(Object.entries(map).flatMap(([id,binding])
 export function createShortcutPanel(doc=document){
  const by=id=>doc.getElementById(id), dialog=by("shortcutDialog"), list=by("shortcutList"), notice=by("shortcutNotice");
  let map=load(), lookup=indexFor(map), recording=null;
- const toolbar={undo:["undoCanvas","撤销上一步编辑"],save:["save","保存 Canvas 工程副本"]};
+ const toolbar={undo:["undoCanvas","撤销上一步编辑"],redo:["redoCanvas","重做上一步编辑"],save:["save","保存 Canvas 工程副本"]};
  function syncToolbar(){
    for(const [id,[buttonId,name]] of Object.entries(toolbar)){
      const button=by(buttonId),keys=keysFor(map[id]);
+     if(!button)continue;
      button.title=name+(keys.length?" ("+label(map[id])+")":"");
      if(keys.length)button.setAttribute("aria-keyshortcuts",keys.map(k=>k.replace("Ctrl+","Control+")).join(" "));
      else button.removeAttribute("aria-keyshortcuts");

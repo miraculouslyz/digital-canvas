@@ -20,6 +20,7 @@ def app(path, port, offline_kdb=None):
     lock=threading.RLock()
     p=json.loads(path.read_text(encoding="utf-8")) if path.exists() else e.blank()
     history=[]
+    redo_history=[]
     kdb_exporting=threading.BoundedSemaphore(1)
     from offline_kdb import OfflineUploads
     uploaded_snapshots=OfflineUploads()
@@ -56,12 +57,20 @@ def app(path, port, offline_kdb=None):
                 if u.path in ("/","/workspace/verdi","/workspace-tabs.js","/shortcuts.js","/app.js","/style.css"):
                     fn,typ={"/workspace/verdi":("index.html","text/html; charset=utf-8"),"/workspace-tabs.js":("workspace-tabs.js","text/javascript; charset=utf-8"),"/shortcuts.js":("shortcuts.js","text/javascript; charset=utf-8"),"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}[u.path]
                     return self.send((ROOT/fn).read_bytes(),kind=typ,workspace_frame=u.path=="/workspace/verdi")
+                if u.path.startswith("/ui/"):
+                    ui_root=(ROOT/"ui").resolve()
+                    rel=u.path[len("/ui/"):]
+                    candidate=(ui_root/rel).resolve()
+                    if candidate.is_relative_to(ui_root) and candidate.is_file() and candidate.suffix in (".js",".css"):
+                        typ="text/javascript; charset=utf-8" if candidate.suffix==".js" else "text/css; charset=utf-8"
+                        return self.send(candidate.read_bytes(),kind=typ)
+                    return self.send({"error":"Not found"},404)
                 with lock:
                     if u.path=="/api/project":return self.send(p)
                     if u.path=="/api/project-export":
                         return self.send(e.project_download(p,a.get("include_source")==["1"]))
                     if u.path=="/api/source":return self.send(e.get_source(p,a.get("module",[p["top"]])[0]))
-                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured())})
+                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.4.2"})
                     if u.path=="/api/view":
                         try:
                             return self.send(e.view(p,a.get("module",[p["top"]])[0],a.get("focus",[""])[0],full=a.get("full")==["1"]))
@@ -143,20 +152,36 @@ def app(path, port, offline_kdb=None):
                     atomic(path,encoded)
                     if self.path=="/api/undo":
                         history.pop()
+                        if state_size<=history_budget:
+                            redo_history.append((p,state_size))
+                            while len(redo_history)>history_limit or sum(n for _,n in redo_history)>history_budget:
+                                redo_history.pop(0)
+                    elif self.path=="/api/redo":
+                        redo_history.pop()
+                        if state_size<=history_budget:
+                            history.append((p,state_size))
+                            while len(history)>history_limit or sum(n for _,n in history)>history_budget:
+                                history.pop(0)
                     elif self.path in reversible and state_size<=history_budget:
+                        redo_history.clear()
                         history.append((p,state_size))
                         while len(history)>history_limit or sum(n for _,n in history)>history_budget:
                             history.pop(0)
                     else:
                         # Importing or replacing the whole project starts a fresh history.
                         history.clear()
+                        redo_history.clear()
                     p=q;state_size=len(encoded)
                 with lock:
                     if b.get("revision")!=p["revision"]:return self.send({"error":"项目已更新，请刷新画布后重试"},409)
                     if self.path=="/api/undo":
-                        if not history:return self.send({"revision":p["revision"],"top":p["top"],"undone":False})
+                        if not history:return self.send({"revision":p["revision"],"top":p["top"],"undone":False,"can_undo":False,"can_redo":bool(redo_history)})
                         commit(copy.deepcopy(history[-1][0]))
-                        return self.send({"revision":p["revision"],"top":p["top"],"undone":True})
+                        return self.send({"revision":p["revision"],"top":p["top"],"undone":True,"can_undo":bool(history),"can_redo":bool(redo_history)})
+                    if self.path=="/api/redo":
+                        if not redo_history:return self.send({"revision":p["revision"],"top":p["top"],"redone":False,"can_undo":bool(history),"can_redo":False})
+                        commit(copy.deepcopy(redo_history[-1][0]))
+                        return self.send({"revision":p["revision"],"top":p["top"],"redone":True,"can_undo":bool(history),"can_redo":bool(redo_history)})
                     snap=copy.deepcopy(p) if self.path in reversible else None
                 result={}
                 if self.path=="/api/import":q=e.import_hdl(b["sources"],b.get("libs",[]),b.get("top",""),b.get("source_names"),b.get("lib_info"))
@@ -209,9 +234,13 @@ def app(path, port, offline_kdb=None):
                 elif self.path=="/api/ops":q=e.apply(snap,b["module"],b["ops"])
                 else:return self.send({"error":"Not found"},404)
                 with lock:
+                    # A second request may have committed while this one was
+                    # validating routes or compiling. Never overwrite its edit.
+                    if b.get("revision")!=p["revision"]:return self.send({"error":"项目已更新，请刷新画布后重试"},409)
                     if self.path in reversible and q==p:
-                        return self.send({"revision":p["revision"],"top":p["top"],**result})
-                    commit(q);self.send({"revision":q["revision"],"top":q["top"],**result})
+                        return self.send({"revision":p["revision"],"top":p["top"],"can_undo":bool(history),"can_redo":bool(redo_history),**result})
+                    commit(q);self.send({"revision":q["revision"],"top":q["top"],"can_undo":bool(history),"can_redo":bool(redo_history),**result})
+            except e.ImportDiagnostic as ex:self.send({"error":str(ex),"details":ex.details,"locations":ex.locations},400)
             except (ValueError,TypeError,KeyError,OSError,AttributeError) as ex:self.send({"error":str(ex)},400)
     class CanvasServer(ThreadingHTTPServer):
         def server_close(self):
@@ -229,6 +258,6 @@ if __name__=="__main__":
     ap.add_argument("--project",type=Path,default=Path("projects/current.canvas.json"))
     ap.add_argument("--offline-kdb",type=Path,help="open this portable KDB snapshot in the Verdi tab")
     ns=ap.parse_args()
-    print(f"Digital Canvas · http://127.0.0.1:{ns.port}",flush=True)
+    print(f"Digital Canvas 0.4.2 · http://127.0.0.1:{ns.port}",flush=True)
     with app(ns.project.resolve(),ns.port,ns.offline_kdb) as httpd:
         httpd.serve_forever()

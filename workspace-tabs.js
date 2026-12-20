@@ -1,6 +1,6 @@
 // The editable workbench and the read-only live workbench keep independent JS heaps.
 // Mount the live panel once. Hiding a panel does not recreate its document or resize it.
-export function mountWorkspaceTabs(startEditor){
+export function mountWorkspaceTabs(startEditor, handleShellShortcut){
  const by=id=>document.getElementById(id), bar=by("workspaceTabs");
  const editor=by("editorWorkspace"), live=by("verdiWorkspace");
  const tabs={editor:by("editorWorkspaceTab"),verdi:by("verdiWorkspaceTab")};
@@ -28,7 +28,7 @@ export function mountWorkspaceTabs(startEditor){
      frame.src="/workspace/verdi";live.hidden=false;live.append(frame);
    }
    if(!isLive)startEditor();
-   document.title=isLive?"Digital Canvas · Verdi 浏览（只读）":"Digital Canvas · 编辑工程";
+   document.title=isLive?"Digital Canvas 0.4.2 · Verdi 浏览（只读）":"Digital Canvas 0.4.2 · 编辑工程";
  }
  bar.hidden=false;
  for(const [mode,button] of Object.entries(tabs))button.onclick=()=>activate(mode,true);
@@ -45,6 +45,9 @@ export function mountWorkspaceTabs(startEditor){
  window.addEventListener("popstate",()=>activate(fromURL()));
  // Preserve native Tab/Enter and shell navigation, but never dispatch parked-editor shortcuts.
  document.addEventListener("keydown",e=>{
+   if (!document.querySelector("dialog[open]") && (bar.contains(e.target) || active==="verdi") && handleShellShortcut?.(e)) {
+     e.preventDefault(); e.stopImmediatePropagation(); return;
+   }
    if(active==="verdi"&&!bar.contains(e.target)){
      if(e.ctrlKey||e.metaKey||["Delete","Backspace"].includes(e.key))e.preventDefault();
      e.stopImmediatePropagation();

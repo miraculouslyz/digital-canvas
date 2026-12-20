@@ -1,5 +1,6 @@
 """Read-only view adapter for one live NPI hierarchy scope."""
 from collections import Counter, defaultdict, deque
+import re
 import engine as engine
 from verdi.snapshot import unique, DIR
 
@@ -18,9 +19,32 @@ native_display={
  "npiNlSlaCell":("<<<","Arithmetic shift left","arith"),
  "npiNlUnsignedCell":("U","Unsigned cast","helper"),
  "npiNlAssignCell":(":=","Assign","helper"),
- "npiNlLogOrCell":("||","Logical OR","logic"),
+ "npiNlLatchCell":("LAT","RTL latch","seq"),
+ "npiNlSignedCell":("S","Signed cast","helper"),
+ "npiNlConcatCell":("{}","Concatenate","helper"),
+ "npiNlDivCell":("÷","Divide","arith"),
+ "npiNlModCell":("%","Remainder","arith"),
+ "npiNlSllCell":("<<","Shift left","arith"),
+ "npiNlSrlCell":(">>","Shift right","arith"),
 }
 cmp={"npiNlEqCompCell":"CMP_EQ","npiNlGreateCompCell":"CMP_GT","npiNlLessCompCell":"CMP_LT"}
+# An opaque RTL name is NOT evidence of a cell function. Some NPI versions
+# expose a generic class and store an explicit operator in a generated SigOp
+# descriptor. Only accept the complete delimiter grammar for RTL objects, not
+# substrings or arbitrary instance names. An explicit native class wins.
+_SIGOP = re.compile(r"(?:[^\r\n#]*:)?(?:Always[0-9]+#)?SigOp[0-9]+(?::[0-9]+){1,3}:([A-Za-z]+)(?::npi?NIL)?")
+_LOGICAL={"npiNlLogAndCell":("AND","&&","Logical AND"),"npiNlLogOrCell":("OR","||","Logical OR"),
+          "npiNlLogNotCell":("NOT","!","Logical NOT")}
+_SIGOP_OPS={"LogAnd":"npiNlLogAndCell","LogOr":"npiNlLogOrCell","LogNot":"npiNlLogNotCell"}
+def sigop_class(obj):
+ cat=obj.get("cell","")
+ if cat not in ("", "unknown","npNIL","npiNIL","npiNlUnknownCell","npiNlOtherCell","npiNlSigOpCell"):return cat
+ matches=set()
+ for field in ("definition","name"):
+  m=_SIGOP.fullmatch(obj.get(field,"") or "")
+  if m:matches.add(m.group(1))
+ return _SIGOP_OPS.get(next(iter(matches)),cat) if len(matches)==1 else cat
+
 def classify(model,r,pinmap):
  if r["inst"]!="npiNlRTLInst":return None
  pins=model["ports"]
@@ -32,12 +56,20 @@ def classify(model,r,pinmap):
  outs=[k for k,p in pins.items() if p["direction"]=="output"]
  if len(ins)+len(outs)!=len(by) or not ins or not outs:return None
  ws=lambda pp:[by[k]["width"] for k in pp]
- category=r["cell"]
+ category=sigop_class(r)
  def obj(kind,label,group,inputs=ins,**kwargs):
   return {"kind":kind,"native":True,"label":label,"group":group,"inputs":inputs,**kwargs}
  scalar={"npiNlAndCell":"AND","npiNlOrCell":"OR","npiNlXorCell":"XOR","npiNlXnorCell":"XNOR","npiNlNandCell":"NAND","npiNlNorCell":"NOR"}
+ if category in _LOGICAL:
+  kind,glyph,label=_LOGICAL[category]
+  arity=1 if kind=="NOT" else 2
+  if len(ins)==arity and len(outs)==1 and ws(ins+outs)==[1]*(arity+1):
+   return obj(kind,label,"logic")
+  return obj("NPI_OP",label,"logic",mark=glyph)
  if category in scalar:
   kind=scalar[category]
+  if len(ins) in (3,4) and len(outs)==1 and ws(ins+outs)==[1]*(len(ins)+1) and (kind+str(len(ins)) in ("AND3","AND4","OR3","OR4","NAND3","NAND4","NOR3","NOR4","XOR3","XNOR3")):
+   return obj(kind+str(len(ins)),kind+" "+str(len(ins))+"-input","logic")
   if len(ins)==2 and ws(ins+outs)==[1,1,1]:
    return obj(kind,kind,"logic")
   # The function was reported by NPI, but wider/asymmetric operands are
@@ -226,6 +258,7 @@ def convert(raw, requested):
     native_by_cell = {}
     by_net = defaultdict(list)
     hits = []
+    native_nets = {}
     for i, obj in enumerate([root,*children]):
         boundary = i == 0
         name = obj["name"]
@@ -265,7 +298,7 @@ def convert(raw, requested):
                 cell["port_directions"][key] = direction
                 # Leaf pin declaration, used for width/range even if not wired.
                 blank["ports"][key] = pack(direction, [0] * shape[0], shape)
-            record = dict(boundary=boundary,key=key,direction=direction,shape=shape,
+            record = dict(boundary=boundary,key=key,owner=None if boundary else cname,direction=direction,shape=shape,
                           cell=cell if not boundary else None)
             hits.append(record)
             net = q["net"]
@@ -283,7 +316,7 @@ def convert(raw, requested):
                 by_net[net["name"]].append((record,net["shape"]))
 
         if not boundary and len(signature) == len(obj["pins"]):
-            mapped = classify(blank,{"inst":obj["instance_kind"],"cell":obj["cell"],"pins":signature},pin_map)
+            mapped = classify(blank,{**obj,"inst":obj["instance_kind"],"pins":signature},pin_map)
             if mapped:
                 native[alias] = mapped
 
@@ -324,6 +357,11 @@ def convert(raw, requested):
         mv["netnames"][canonical] = {"hide_name":0,"attributes":{},**attr}
         for r,_ in members:
             r["bits"] = b
+            # Keep exact NPI names for the UI; net aliases used by engine.view
+            # are sanitized and sometimes collide with ports. No hint for
+            # omitted/sliced/ambiguous endpoints.
+            if name.startswith(requested+"."):
+                native_nets[(r["owner"],r["key"])]=name[len(requested)+1:]
 
     for r in hits:
         b = r.get("bits")
@@ -341,7 +379,11 @@ def convert(raw, requested):
                "_live_view_symbols":native}
     layout(project)
     view = engine.view(project, top)
+    for pin in view["ports"]:
+        pin["native_net"]=native_nets.get((None,pin["name"]),"")
     for c in view["cells"]:
+        for pin in c["pins"]:
+            pin["native_net"]=native_nets.get((c["name"],pin["name"]),"")
         raw_meta = native_by_cell[c["name"]]
         c["display_name"] = raw_meta["name"]
         c["verdi_kind"] = raw_meta["instance_kind"]
