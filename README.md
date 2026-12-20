@@ -1,5 +1,9 @@
 # Digital Canvas
 
+**数字 IC 画图工具：绘制数字电路图，浏览 Verilog/SystemVerilog RTL 和门级原理图。** 支持逻辑门、模块层级、网络连接、离线 Verdi KDB 快照，以及 Verilog 和 SVG 导出。
+
+**Digital IC schematic editor and RTL viewer.** Draw digital logic diagrams, inspect hierarchical Verilog/SystemVerilog designs and gate-level connections, and browse offline Verdi KDB snapshots. Runs locally.
+
 **v0.3.8：快捷键可自定义。** 在设置或画布的「快捷键」入口查看、录入、清除和恢复默认键位。浏览器本地保存，不跟随工程。
 
 **v0.3.7：KDB 离线快照。** 在有 Verdi 的机器打开 KDB 后，可以从当前实例一键导出分层 JSON ZIP。不装 Verdi 的机器也能在 Canvas 的 Verdi 工作区直接选择本地 ZIP、离线逐层浏览。 编辑工程与 Verdi 浏览同窗口切换，分别保存视图状态。实时 KDB 读取需要已配置的 Verdi/NPI 环境，可在大层查询网络端点。离线快照可调整布局、走线和标注，不修改原始 KDB 或电气连接。
@@ -8,7 +12,7 @@
 
 **本地数字电路原理图工作台。** 用标准逻辑门绘图，按实例层级查看 HDL 的连接关系，把整理后的电路导出成 Verilog 或 SVG。浏览器只是界面，工程由本机服务处理，不需要云端账号。
 
-**当前版本：v0.4.3** · [快速开始](#快速开始) · [常用操作](#常用操作) · [版本演进](#版本演进) · [联系](#联系)
+**当前版本：v0.4.3** · [快速开始](#快速开始) · [常用操作](#常用操作) · [公开版本](#公开版本) · [联系](#联系)
 
 ![内置三位计数器，使用标准门符号](examples/counter3/counter3-symbols.svg)
 
