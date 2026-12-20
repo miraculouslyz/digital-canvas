@@ -1,4 +1,5 @@
 import { mountWorkspaceTabs } from "/workspace-tabs.js";
+import { createShortcutPanel } from "/shortcuts.js";
 const $=id=>document.getElementById(id);
 const liveKdbMode=location.pathname==="/workspace/verdi";
 const editorParked=()=>!liveKdbMode&&document.body.dataset.workspace==="verdi";
@@ -343,12 +344,13 @@ function pointWithGuides(d,kind,key,x,y,relative){
  return [bx,by];
 }
 function drawSmartGuides(){
- if(!drag)return;
+ const added=[];if(!drag)return added;
  for(const [x1,y1,x2,y2] of guideLines){
-   canvas.append(sv("line",{x1,y1,x2,y2,stroke:monochrome?"#666":paint("accent"),"stroke-width":1.4,
+   const node=sv("line",{x1,y1,x2,y2,stroke:monochrome?"#666":paint("accent"),"stroke-width":1.4,
      "stroke-dasharray":"5 4","vector-effect":"non-scaling-stroke","pointer-events":"none",
-     "data-smart-guide":"yes","data-editor-only":"yes"}));
+     "data-smart-guide":"yes","data-editor-only":"yes"});canvas.append(node);added.push(node);
  }
+ return added;
 }
 function locate(x){const v=Math.max(0,x);return snapGrid?Math.round(v/gridStep)*gridStep:v;}
 // Explicit SVG colors keep exports independent of the page stylesheet.
@@ -473,7 +475,7 @@ function addWorldGrid(){
    defs.append(pat);
  }
  canvas.append(defs);
- for(const kind of ["minor","major"])canvas.append(sv("rect",{"data-view-bg":"yes","data-grid":kind,fill:"url(#dc-grid-"+kind+")",
+ for(const kind of ["minor","major"])canvas.append(sv("rect",{"data-view-bg":"yes","data-grid":kind,fill:"url(#dc-grid-"+kind+") none",
     opacity:snapGrid?1:0.62,"pointer-events":"none"}));
 }
 // Keep the diagram centered by changing the viewBox only. Reserve room for the zoom controls.
@@ -922,7 +924,7 @@ function terminalGeometry(x,y,p){
 }
 const MODULE_PORT_WIDTH=24, MODULE_PORT_LABEL_GAP=6, MODULE_PORT_BODY_GAP=6;
 function modulePortLabel(name,p){return signalLabel(name,p,38);}
-function terminal(key,x,y,p,label,kind){
+function terminal(key,x,y,p,label,kind,inks){
  const port=kind!=="c", output=port?p.target:p.source;
  const {cx,cy,r,stroke,wireX,wireY}=terminalGeometry(x,y,p);
  const color=paint(output?"output":"input");
@@ -963,6 +965,23 @@ function terminal(key,x,y,p,label,kind){
  if(!p.net||p.direction==="unknown")mark["stroke-dasharray"]="2 1.3";
  if(monochrome&&output)g.append(sv("rect",{x:cx-r,y:cy-r,width:2*r,height:2*r,...mark}));
  else g.append(sv("circle",{cx,cy,r,...mark}));
+ // Highlight only the actual terminal mark. Keep the shape, anchor, hit area,
+ // and export unmodified. A bus terminal can show several independently marked
+ // conductors, in fixed palette order, without one color overwriting another.
+ if(inks?.size){
+   const colors=wireInks.filter(ink=>inks.has(ink)), a=Math.max(2,r-.55);
+   const overlay=sv("g",{"data-pin-marks":colors.join(","),"data-editor-only":"yes","aria-hidden":"true","pointer-events":"none"});
+   if(monochrome&&output){
+     const width=2*a/colors.length;
+     colors.forEach((ink,i)=>overlay.append(sv("rect",{x:cx-a+i*width,y:cy-a,width,height:2*a,fill:ink})));
+   }else if(colors.length===1)overlay.append(sv("circle",{cx,cy,r:a,fill:colors[0]}));
+   else colors.forEach((ink,i)=>{
+     const angle=j=>-Math.PI/2+2*Math.PI*j/colors.length;
+     const pt=j=>[cx+a*Math.cos(angle(j)),cy+a*Math.sin(angle(j))].join(" ");
+     overlay.append(sv("path",{d:`M ${cx} ${cy} L ${pt(i)} A ${a} ${a} 0 0 1 ${pt(i+1)} Z`,fill:ink}));
+   });
+   g.append(overlay);
+ }
  if(monochrome&&draft?.key===key)g.append(sv("circle",{cx,cy,r:7,fill:"none",stroke:"#000",
     "stroke-width":1.35,"stroke-dasharray":"2 1.7","pointer-events":"none","data-editor-only":"yes"}));
  return g;
@@ -1525,11 +1544,71 @@ function paintLargeEditorOverview(){
  bounds=isFinite(xmin)?[xmin-45,ymin-45,Math.max(200,xmax-xmin+90),Math.max(140,ymax-ymin+90)]:[0,0,745,345];
  setView();
 }
+// A geometry scene remains valid until sketch() replaces it. Selection changes
+// touch the old/new bodies and their incident wires, never re-run the router.
+let interactionScene=null;
+function updatePicked(){
+ const scene=interactionScene;
+ if(!scene||scene.data!==s||scene.complex||selectedFigure||selectedRoute||arrangedKeys.size){sketch();return;}
+ scene.paintPicked();
+}
+function ownerKey(kind,name){return JSON.stringify([kind,name]);}
+function moveOverlay(d,x,y){
+ const scene=interactionScene;
+ if(!scene||scene.data!==s)return;
+ const key=ownerKey(d.port?"p":"c",d.port??d.cell);
+ if(!d.preview){
+   const nodes=[...(scene.pins.get(key)??[])];
+   const body=scene.bodies.get(d.cell);
+   if(body)nodes.push(body);
+   if(d.cell&&scene.handle)nodes.push(scene.handle);
+   const tails=sv("path",{fill:"none",stroke:paint("accent"),"stroke-width":1.75,
+     "stroke-dasharray":"4 2","pointer-events":"none","data-editor-only":"yes","data-drag-tails":"yes"});
+   canvas.append(tails);
+   d.preview={nodes:nodes.map(n=>[n,n.getAttribute("transform")]), tails,ends:scene.ends.get(key)??new Map()};
+ }
+ const [ox,oy]=d.start,dx=x-ox,dy=y-oy;
+ for(const [node,base] of d.preview.nodes)
+   node.setAttribute("transform","translate("+dx+" "+dy+")"+(base?" "+base:""));
+ // Elastic leads join a moving terminal back to its stationary routed net.
+ // Shared trunks, manual bends and hidden wires are not touched.
+ const tails=[];
+ for(const [ax,ay,side] of d.preview.ends.values()){
+   const h=side==="left"||side==="right";
+   tails.push("M"+ax+" "+ay+(h?" V"+(ay+dy)+" H"+(ax+dx):" H"+(ax+dx)+" V"+(ay+dy)));
+ }
+ d.preview.tails.setAttribute("d",tails.join(" "));
+}
+function retirePreview(d){
+ if(d?.frame){cancelAnimationFrame(d.frame);d.frame=0;}
+ if(d?.preview){
+   for(const [n,base] of d.preview.nodes)if(base==null)n.removeAttribute("transform");else n.setAttribute("transform",base);
+   d.preview.tails.remove();d.preview=null;
+ }
+}
+function applyMotion(d,ev){
+ d.frame=0;
+ if(d!==drag||!ev||d.scene!==interactionScene)return;
+ const p=pt(ev),c=d.object;
+ const rawX=d.start[0]+p.x-d.x,rawY=d.start[1]+p.y-d.y;
+ d.moved ||= Math.hypot(ev.clientX-d.clientX,ev.clientY-d.clientY)>3;
+ if(!d.moved)return;
+ const before=d.end;
+ d.end=pointWithGuides(d,d.port?"port":"cell",d.port??d.cell,rawX,rawY,guideBox(0,0,...(d.port?[0,0]:c.dim)));
+ if(!before||before[0]!==d.end[0]||before[1]!==d.end[1])moveOverlay(d,...d.end);
+ for(const n of d.guides??[])n.remove();
+ d.guides=drawSmartGuides();
+}
 function sketch(){
+ interactionScene=null;
  if(!s) return;
  if(largeEditorOverview()){paintLargeEditorOverview();return;}
 
+ const scene={data:s,bodies:new Map(),pins:new Map(),ends:new Map(),wirePaint:new Map(),handle:null,portRing:null,
+   oldCell:selected,oldPort:selectedPort,complex:!!(selectedRoute||selectedFigure||arrangedKeys.size)};
+ const push=(map,k,v)=>{let group=map.get(k);if(!group)map.set(k,group=[]);group.push(v);};
  const hidden=hiddenSignalsByModule.get(mod), inks=wireMarksByModule.get(mod);
+ const pinInks=inks?.size?new Map():null;
  hideWireTooltip();wireHints.clear();
  canvas.replaceChildren(); const points=new Map(), rowsByCell=new Map(), pinsByCell=new Map();
  const pid=(...k)=>id(...k);
@@ -1666,9 +1745,28 @@ function sketch(){
      include(px,py);mx=Math.max(mx,px);my=Math.max(my,py);
    }
    if(hideRoute)continue; // Route is still reserved, but cannot be drawn, picked, or tapped.
+   if(ink&&pinInks)for(const ep of [a,b]){
+     const id=pid(...ep);
+     let colors=pinInks.get(id);if(!colors)pinInks.set(id,colors=new Set());
+     colors.add(ink);
+   }
    if(full.length)junctionTargets.set(key,{edge:[a,b],path:full,owner,whole,end:[bx,by],normal:T,obstacles:tightObstacles,used:usedRoutes,supportKey:branch?support.key:null});
    const current=selectedRoute?.key===key;
    const path=sv("path",{d:data,fill:"none",stroke:ink??(active||current?paint("accent"):paint("wire")),opacity:filter&&!matches&&!current ? .16 : active||current||monochrome||ink ? 1 : .86,"stroke-width":electricalStroke(w,active||current),"stroke-linejoin":"round","data-route":key});
+   // Keep per-connection styles and actual drawable terminal anchors in this scene.
+   const repaint=()=>{
+     const act=matches||selected&&(an.cell===selected||bn.cell===selected);
+     path.setAttribute("stroke",ink??(act?paint("accent"):paint("wire")));
+     path.setAttribute("opacity",filter&&!matches ? .16 : act||monochrome||ink ? 1 : .86);
+     path.setAttribute("stroke-width",electricalStroke(w,!!act));
+   };
+   if(an.cell)push(scene.wirePaint,an.cell,repaint);
+   if(bn.cell&&bn.cell!==an.cell)push(scene.wirePaint,bn.cell,repaint);
+   for(const [ep,px,py,side] of [[a,ax,ay,ss],[b,bx,by,ts]]){
+     const k=ownerKey(ep[0],ep[1]);
+     if(!scene.ends.has(k))scene.ends.set(k,new Map());
+     scene.ends.get(k).set(pid(...ep),[px,py,side]);
+   }
    if(blocked){
      path.setAttribute("stroke-dasharray","3 3");path.setAttribute("data-route-blocked","true");
      blockedNets.push(an.net+" → "+bn.net);
@@ -1810,7 +1908,7 @@ function sketch(){
    const message=obscuredManualRoutes.size+" 条旧手动走线会穿过器件或反向入线，已暂用自动路线显示。旧拐点仍保留。";
    if(staleHint.textContent!==message)staleHint.textContent=message;
  }else staleHint?.remove();
- for(const c of s.cells){
+ function paintBody(c){
    const [x,y]=c.xy,[w,h]=c.dim;const on=c.name===selected;
    const g=sv("g",{"data-cell":c.name});
    const [nw,nh]=c.normalDim, original={...c,xy:[0,0],dim:c.normalDim};
@@ -1870,17 +1968,18 @@ function sketch(){
    const native=c.rtl_symbol?.native?c.rtl_symbol:null;
    g.append(sv("title",{},(native?native.label+" | official Verdi NPI RTL class (not a technology cell)"+(native.reset?" · reset value unspecified":"")+"\n":op?op.name+(c.rtl_symbol?.signed?" (signed)":"")+" | inferred RTL operator (not a technology cell)\n":"")+(liveKdbMode?(c.display_name||c.name):c.name)+" : "+(liveKdbMode?(c.verdi_definition||c.verdi_cell_class||c.type):c.type)));
    g.style.cursor=mode==="wire"?"crosshair":"grab";
-   g.addEventListener("pointerdown",e=>{if(e.button!==0||mode==="wire"||figureTool||busy)return;e.stopPropagation();selected=c.name;selectedFigure="";selectedRoute=null;if(liveKdbMode){inspector();return;}const k=pt(e);drag={cell:c.name,x:k.x,y:k.y,clientX:e.clientX,clientY:e.clientY,start:c.xy.slice(),moved:false};canvas.setPointerCapture(e.pointerId);inspector();sketch();});
+   g.addEventListener("pointerdown",e=>{if(e.button!==0||mode==="wire"||figureTool||busy)return;e.stopPropagation();selected=c.name;selectedFigure="";selectedRoute=null;if(liveKdbMode){inspector();return;}const k=pt(e);drag={cell:c.name,x:k.x,y:k.y,clientX:e.clientX,clientY:e.clientY,start:c.xy.slice(),moved:false,scene,object:c};canvas.setPointerCapture(e.pointerId);inspector();updatePicked();drag.scene=interactionScene;});
    g.addEventListener("dblclick",()=>{if(c.child&&!figureTool&&mode==="pointer")drill(c);});
-   canvas.append(g);
+   return g;
  }
+ for(const c of s.cells){const g=paintBody(c);canvas.append(g);scene.bodies.set(c.name,g);}
  for(const [key,[x,y,p]] of points){
    const [kind,name,pn]=JSON.parse(key);
    const label=kind==="c"?pn:(p.net||name);
-   const g=terminal(key,x,y,p,label,kind);
+   const g=terminal(key,x,y,p,label,kind,pinInks?.get(key));
    if(kind==="p"){
      g.dataset.modulePort=name;
-     if(selectedPort===name)g.append(sv("circle",{cx:x,cy:y,r:8.5,fill:"none",stroke:paint("accent"),"stroke-width":2,"pointer-events":"none","data-editor-only":"yes"}));
+
    }
    if(kind==="k")g.setAttribute("data-pin","k:"+name);
    g.append(sv("title",{},(p.cell?p.cell+".":"")+signalLabel(label,p)+(p.net?" → "+p.net:"")));
@@ -1904,11 +2003,11 @@ function sketch(){
        if(busy)return;
        const k=pt(e);selected="";selectedFigure="";selectedRoute=null;selectedPort=name;
        if(liveKdbMode){inspector();return;}
-       drag={port:name,x:k.x,y:k.y,clientX:e.clientX,clientY:e.clientY,start:[x,y],moved:false};
-       canvas.setPointerCapture(e.pointerId);inspector();sketch();
-     }else if(kind==="c"){selected=p.cell;selectedFigure="";selectedRoute=null;inspector();sketch();}
+       drag={port:name,x:k.x,y:k.y,clientX:e.clientX,clientY:e.clientY,start:[x,y],moved:false,scene,object:s.ports.find(p=>p.name===name)};
+       canvas.setPointerCapture(e.pointerId);inspector();updatePicked();drag.scene=interactionScene;
+     }else if(kind==="c"){selected=p.cell;selectedFigure="";selectedRoute=null;inspector();updatePicked();}
    });
-   canvas.append(g);
+   canvas.append(g);push(scene.pins,ownerKey(kind,name),g);
  }
  for(const [key,f] of Object.entries(s.figures))renderFigure(key,f);
  if(draftFigure)renderFigure("",draftFigure);
@@ -1916,6 +2015,15 @@ function sketch(){
    canvas.append(sv("path",{fill:"none",stroke:paint("accent"),"stroke-width":1.5,
      "stroke-dasharray":"4 3","pointer-events":"none","data-editor-only":"yes","data-wire-preview":"yes"}));
    updateWirePreview();
+ }
+ function pickedHandles(){
+ scene.handle?.remove();scene.portRing?.remove();scene.handle=null;scene.portRing=null;
+ if(selectedPort){
+   const port=s.ports.find(p=>p.name===selectedPort),parent=scene.pins.get(ownerKey("p",selectedPort))?.[0];
+   if(parent&&port?.drawXY){
+     scene.portRing=sv("circle",{cx:port.drawXY[0],cy:port.drawXY[1],r:8.5,fill:"none",stroke:paint("accent"),"stroke-width":2,"pointer-events":"none","data-editor-only":"yes"});
+     parent.append(scene.portRing);
+   }
  }
  const picked=s.cells.find(c=>c.name===selected);
  if(picked&&mode==="pointer"&&!figureTool){
@@ -1925,8 +2033,26 @@ function sketch(){
       if(e.button!==0||busy)return;e.stopPropagation();
       beginVisualDrag(e,{kind:"resize",name:picked.name,start:picked.dim.slice(),locked:picked.geometry?.locked??false});
     });
-    canvas.append(handle);
+    canvas.append(handle);scene.handle=handle;
  }
+ }
+ pickedHandles();
+ scene.paintPicked=()=>{
+   const prev=scene.oldCell;
+   if(prev!==selected){
+     const repaint=new Set();
+     for(const name of [prev,selected]){
+       if(!name)continue;
+       const old=scene.bodies.get(name),cell=s.cells.find(c=>c.name===name);
+       if(old&&cell){const next=paintBody(cell);old.replaceChildren(...next.childNodes);}
+       for(const fn of scene.wirePaint.get(name)??[])repaint.add(fn);
+     }
+     for(const fn of repaint)fn();
+   }
+   if(prev!==selected||scene.oldPort!==selectedPort)pickedHandles();
+   scene.oldCell=selected;scene.oldPort=selectedPort;
+ };
+ interactionScene=scene;
  showArrangement();drawSmartGuides();
  dims=[Math.max(mx+45,rightEdge+30),my+45];
  const W=Math.max(680,rightEdge-leftEdge+56),H=Math.max(340,bottomEdge-topEdge+72);
@@ -2147,7 +2273,7 @@ async function disconnectSelectedWire(){
  const route=selectedRoute;
  if(await ops([{op:"disconnect_wire",edge:route.edge}])){
    selectedRoute=null;inspector();sketch();
-   status("已断开选中的连线 · Ctrl+Z 可撤销");
+   status("已断开选中的连线。可用撤销按钮"+(shortcuts.labelFor("undo")==="未设置"?"": "或 "+shortcuts.labelFor("undo"))+" 恢复。");
  }
 }
 function removeSelection(){
@@ -2159,23 +2285,22 @@ function removeSelection(){
  else if(selectedRoute){disconnectSelectedWire();}
 }
 $("figureTool").onchange=()=>chooseFigure($("figureTool").value);
-$("canvasKeys").onclick=()=>$("shortcutDialog").showModal();
+const shortcuts=createShortcutPanel();
+$("canvasKeys").onclick=()=>shortcuts.open();
+$("editShortcuts").onclick=()=>{$("settingsDialog").close();shortcuts.open();};
 // Navigate the camera, not design geometry. Only the focused SVG owns these keys.
-const keyPanVector={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+const keyPanVector={panLeft:[-1,0],panRight:[1,0],panUp:[0,-1],panDown:[0,1]};
 let keyNavPending=false, definitionTrail=[];
-function handleViewKey(e){
- if(e.isComposing||e.shiftKey||e.altKey||e.metaKey||e.defaultPrevented||
-    !s||shownView!=="schematic"||drag||busy||!canvas.contains(document.activeElement)||
+function handleViewKey(e,action){
+ if(!s||shownView!=="schematic"||drag||busy||!canvas.contains(document.activeElement)||
     !canvas.contains(e.target)||e.target.closest?.('button,a,summary,[role="button"],[role="textbox"],input,select,textarea,[contenteditable]'))return false;
- const hierarchyKey=e.key.toLowerCase()==="e";
- if(e.ctrlKey&&!hierarchyKey)return false;
- const v=Object.hasOwn(keyPanVector,e.key)?keyPanVector[e.key]:null;
+ const v=Object.hasOwn(keyPanVector,action)?keyPanVector[action]:null;
  if(v){
    const m=canvas.getScreenCTM();if(!m||!(m.a>0&&m.d>0))return false;
    e.preventDefault();stopCamera();fitted=false;
    box[0]+=v[0]*48/m.a;box[1]+=v[1]*48/m.d;setView();return true;
  }
- const down=hierarchyKey&&!e.ctrlKey, up=hierarchyKey&&e.ctrlKey;
+ const down=action==="enter", up=action==="parent";
  if(!down&&!up)return false;
  if(liveKdbMode){
    const target=down?s.cells.find(c=>c.name===selected)?.live_scope:liveParent.get(liveActive);
@@ -2207,41 +2332,42 @@ function handleViewKey(e){
  return true;
 }
 document.addEventListener("keydown",e=>{
- if(e.defaultPrevented||document.querySelector("dialog[open]")||e.target.closest?.("input,textarea,select,[contenteditable]"))return;
- if(handleViewKey(e))return;
- const key=e.key.toLowerCase();
+ if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.getModifierState?.("AltGraph")||editorParked()||
+    document.querySelector("dialog[open]")||e.target.closest?.("input,textarea,select,[contenteditable],[role=textbox]"))return;
+ if(e.key==="Enter"&&e.target.closest?.("button,a,summary,[role=button]"))return;
+ const cancel=e.key==="Escape";
+ const action=cancel?"":shortcuts.actionFor(e);
+ if(handleViewKey(e,action))return;
  if(liveKdbMode){
-   if((e.ctrlKey||e.metaKey)&&["s","z","v"].includes(key)){e.preventDefault();return;}
-   if(!s||e.ctrlKey||e.metaKey||e.altKey)return;
-   if(key==="f"){e.preventDefault();fit(true);}
-   if(key==="escape"){
+   if(["save","undo","paste"].includes(action)){e.preventDefault();return;}
+   if(!s)return;
+   if(action==="fit"){e.preventDefault();fit(true);}
+   if(cancel){
      selected="";selectedPort="";selectedRoute=null;hideWireTooltip();inspector();sketch();
    }
    return;
  }
- if((e.ctrlKey||e.metaKey)&&key==="s"){e.preventDefault();$("save").click();return;}
- if(!e.altKey&&!e.shiftKey&&(e.ctrlKey||e.metaKey)&&s&&shownView==="schematic"&&!drag&&!busy){
-   if(key==="z"){
-     e.preventDefault();if(!e.repeat)undoCanvas();return;
-   }
-   if(key==="c"&&!e.repeat&&document.getSelection()?.isCollapsed!==false&&copyCanvasSelection()){
+ if(action==="save"){e.preventDefault();if(!e.repeat)$("save").click();return;}
+ if(s&&shownView==="schematic"&&!drag&&!busy){
+   if(action==="undo"){e.preventDefault();if(!e.repeat)undoCanvas();return;}
+   if(action==="copy"&&!e.repeat&&document.getSelection()?.isCollapsed!==false&&copyCanvasSelection()){
      e.preventDefault();return;
    }
-   if(key==="v"&&canvasClipboard){
-     e.preventDefault();if(!e.repeat)pasteCanvasSelection();return;
-   }
+   if(action==="paste"&&canvasClipboard){e.preventDefault();if(!e.repeat)pasteCanvasSelection();return;}
  }
- if(e.ctrlKey||e.metaKey||e.altKey||!s||shownView!=="schematic")return;
- if(drag&&key==="escape"){drag=null;draftFigure=null;clearGuides();setMode("pointer");doLoad(mod);return;}
+ if(!s||shownView!=="schematic")return;
+ if(drag&&cancel){if(drag.cell||drag.port){retirePreview(drag);drag=null;clearGuides();return;}drag=null;draftFigure=null;clearGuides();setMode("pointer");doLoad(mod);return;}
  if(drag||busy)return;
- if(!e.shiftKey&&(key==="9"||key==="0")&&mode==="pointer"&&selectedRoute){
-   if(!e.repeat&&changeWireMark(key==="9"))e.preventDefault();return;
+ if((action==="mark"||action==="unmark")&&mode==="pointer"&&selectedRoute){
+   if(!e.repeat&&changeWireMark(action==="mark"))e.preventDefault();return;
  }
- const action={v:()=>$("pointer").click(),w:()=>$("wire").click(),f:()=>fit(true),
-  l:()=>chooseFigure("line"),r:()=>chooseFigure("rect"),o:()=>chooseFigure("ellipse"),t:()=>chooseFigure("text"),
-  delete:removeSelection,f2:()=>{const input=$("instanceRename");if(input){if(shell.classList.contains("hide-right"))togglePanel("right",true);input.focus();input.select();}},
-  escape:()=>{arrangedKeys.clear();selected="";selectedPort="";selectedFigure="";selectedRoute=null;setMode("pointer");inspector();}}[key];
- if(action){e.preventDefault();if(key!=="delete"||!e.repeat)action();}
+ if(cancel){e.preventDefault();arrangedKeys.clear();selected="";selectedPort="";selectedFigure="";selectedRoute=null;setMode("pointer");inspector();return;}
+ const run={
+   pointer:()=>$("pointer").click(),wire:()=>$("wire").click(),fit:()=>fit(true),
+   line:()=>chooseFigure("line"),rectangle:()=>chooseFigure("rect"),ellipse:()=>chooseFigure("ellipse"),text:()=>chooseFigure("text"),
+   remove:removeSelection,rename:()=>{const input=$("instanceRename");if(input){if(shell.classList.contains("hide-right"))togglePanel("right",true);input.focus();input.select();}}
+ }[action];
+ if(run){e.preventDefault();if(action!=="remove"||!e.repeat)run();}
 });
 function arrangementKey(kind,name){return JSON.stringify([kind,name]);}
 function arrangementObjects(){
@@ -2952,12 +3078,11 @@ canvas.addEventListener("pointerdown",e=>{
 });
 canvas.addEventListener("pointermove",e=>{
  if(mode==="wire"&&draft&&!drag){const q=pt(e);wireCursor=[q.x,q.y];updateWirePreview();}
- if(!drag)return;if(drag.visual){updateVisualDrag(e);return;}if(drag.pan){const m=canvas.getScreenCTM();box[0]=drag.box[0]-(e.clientX-drag.x)/m.a;box[1]=drag.box[1]-(e.clientY-drag.y)/m.d;setView();return;}const p=pt(e),c=drag.port?s.ports.find(p=>p.name===drag.port):s.cells.find(c=>c.name===drag.cell);if(!c)return;const dx=p.x-drag.x,dy=p.y-drag.y;drag.moved ||= Math.hypot(e.clientX-drag.clientX,e.clientY-drag.clientY)>3;if(drag.moved){
- const [x,y]=pointWithGuides(drag,drag.port?"port":"cell",drag.port??drag.cell,drag.start[0]+dx,drag.start[1]+dy,
-   guideBox(0,0,...(drag.port?[0,0]:c.dim)));
- const xy=drag.port?c.drawXY:c.xy;
- if(xy[0]!==x||xy[1]!==y||smartGuide){c.xy=[x,y];sketch();}
-}});
+ if(!drag)return;if(drag.visual){updateVisualDrag(e);return;}if(drag.pan){const m=canvas.getScreenCTM();box[0]=drag.box[0]-(e.clientX-drag.x)/m.a;box[1]=drag.box[1]-(e.clientY-drag.y)/m.d;setView();return;}const d=drag;
+ if(!d.cell&&!d.port)return;
+ d.last={clientX:e.clientX,clientY:e.clientY};
+ if(!d.frame)d.frame=requestAnimationFrame(()=>applyMotion(d,d.last));
+});
 canvas.addEventListener("pointerup",e=>{
  const gesture=wireStartGesture;wireStartGesture=null;
  if(mode==="wire"&&gesture&&draft?.key===gesture.key&&!drag&&
@@ -2967,23 +3092,57 @@ canvas.addEventListener("pointerup",e=>{
    if(pin&&pin!==gesture.key)wireClick(pin,drawableWirePins.get(pin));
    else if(tap)wireClick(tap,tapPoint(tap,pt(e)));
  }
- const done=drag;drag=null;clearGuides();
+ const done=drag;
+ if(done&&(done.cell||done.port)){
+   if(done.frame){cancelAnimationFrame(done.frame);done.frame=0;}
+   // Even a release before the next paint must use the actual pointerup position.
+   applyMotion(done,e);
+ }
+ drag=null;clearGuides();
  if(done?.visual){finishVisualDrag(done);return;}
  if(!done?.moved||!(done.port||done.cell))return;
+ if(done.scene!==interactionScene){retirePreview(done);return;} // Geometry changed externally during this gesture.
  const target=done.port?s.ports.find(p=>p.name===done.port):s.cells.find(c=>c.name===done.cell);
  if(!target)return;
- const end=done.port?target.drawXY:target.xy;
+ if(!done.end){retirePreview(done);return;}
+ const end=done.end;
  const x=done.smart?.[0]?end[0]:Math.round(end[0]),y=done.smart?.[1]?end[1]:Math.round(end[1]);
  if(x!==done.start[0]||y!==done.start[1]){
-   ops([done.port?{op:"move_port",port:done.port,x,y}:{op:"move",cell:done.cell,x,y}]);
- }
+   ops([done.port?{op:"move_port",port:done.port,x,y}:{op:"move",cell:done.cell,x,y}]).finally(()=>retirePreview(done));
+ }else retirePreview(done);
 });
-canvas.addEventListener("pointercancel",()=>{if(drag?.moved)doLoad(mod);drag=null;draftFigure=null;clearGuides();sketch();});
+canvas.addEventListener("pointercancel",()=>{
+ if(drag?.cell||drag?.port){retirePreview(drag);drag=null;clearGuides();return;}
+ if(drag?.moved)doLoad(mod);drag=null;draftFigure=null;clearGuides();sketch();
+});
 canvas.addEventListener("wheel",e=>{
  e.preventDefault();if(e.deltaY)zoomAt(pt(e),e.deltaY>0?1.13:1/1.13,true);
 },{passive:false});
 function download(file,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=url;a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-$("save").onclick=async()=>{try{download((s?.top||mod)+".canvas.json",JSON.stringify(await api("project"),null,2),"application/json");}catch(e){status(e.message,true);}};
+const projectSaveDialog=$("projectSaveDialog");
+$("save").onclick=()=>{
+ if(projectSaveDialog.open||editorParked()||liveKdbMode)return;
+ $("includeProjectSource").checked=false;
+ $("projectSaveError").hidden=true;
+ projectSaveDialog.showModal();
+ $("includeProjectSource").focus();
+};
+$("cancelProjectSave").onclick=()=>projectSaveDialog.close();
+$("projectSaveForm").onsubmit=async e=>{
+ e.preventDefault();
+ const button=$("downloadProject"),error=$("projectSaveError");
+ if(button.disabled)return;
+ const include=$("includeProjectSource").checked;
+ button.disabled=true;error.hidden=true;
+ try{
+   const data=await api("project-export?include_source="+(include?"1":"0"));
+   if(!projectSaveDialog.open)return;
+   download(data.top+".canvas.json",JSON.stringify(data,null,2),"application/json");
+   projectSaveDialog.close();
+   status(include?"已保存 Canvas 工程（附带源码）":"已保存 Canvas 工程（不附带源码）");
+ }catch(err){error.hidden=false;error.textContent=err.message;}
+ finally{button.disabled=false;}
+};
 $("exportV").onclick=async()=>{try{const x=await api("verilog");download((s?.top||mod)+".v",x.verilog,"text/plain");status(x.unresolved.length?"导出完成；未解析："+x.unresolved.join(", "):x.external_cells.length?"导出完成；仿真需另带单元模型："+x.external_cells.join(", "):"已导出 Verilog",x.unresolved.length>0);}catch(e){status(e.message,true);}};
 $("exportSVG").onclick=()=>{if(!s)return;const pic=canvas.cloneNode(true),[bx,by,bw,bh]=bounds;pic.setAttribute("viewBox",bounds.join(" "));pic.setAttribute("width",Math.ceil(bw));pic.setAttribute("height",Math.ceil(bh));for(const g of pic.querySelectorAll("[data-grid],[data-grid-defs],[data-editor-only]"))g.remove();
 // Editor marks never tint a monochrome drawing export.
@@ -3033,7 +3192,7 @@ function showView(view){
  $("sourcePanel").hidden=!code;
  if(changed){
    if(code)reveal($("sourcePanel"),5);
-   else cue(canvas,[{opacity:.62},{opacity:1}]);
+   // Never fade the entire SVG surface; it can expose a dark compositor clear color.
  }
  $("empty").inert=code;
  if($("status").textContent.startsWith("就绪"))status(code?"就绪　·　源码只读":"就绪　·　拖动元件，滚轮缩放");
@@ -3641,6 +3800,7 @@ const treeCache=new Map(), openBranches=new Set(["[]"]);
 const showCounts=new Map();
 const branchKey=a=>JSON.stringify(a);
 function navigate(type,path,trail=[]){
+ stopCamera();
  definitionTrail=trail;
  sourceOverride=null;
  if(compact.matches)resetPanels();
@@ -4256,7 +4416,7 @@ function adoptLive(data){
  $("changeLiveKdb").title=data.offline?"打开实时 KDB 或更换离线快照":"打开 KDB 或离线快照";
  $("changeLiveKdb").textContent="打开 KDB / 快照…";
  $("liveTreeHelp").textContent=data.offline?"选择实例，按 Enter／空格打开。每一层都只从本地 ZIP 读取。":"选择实例，按 Enter／空格打开。方向键浏览；首次展开时读取直属层级。";
- document.title=data.offline?"Digital Canvas · 离线 KDB 快照":"Digital Canvas 0.3.6 · Verdi KDB 实时";
+ document.title=data.offline?"Digital Canvas · 离线 KDB 快照":"Digital Canvas 0.3.8 · Verdi KDB 实时";
  document.querySelector("header .brand small")?.replaceChildren(data.offline?"KDB SNAPSHOT":"KDB LIVE");
  liveDialog.close();
  $("hierarchy").querySelector(".hierarchy-label")?.focus();
@@ -4298,7 +4458,7 @@ $("liveKdbForm").onsubmit=async e=>{
 };
 if(liveKdbMode){
  document.body.classList.add("verdi-live");
- document.title="Digital Canvas 0.3.6 · Verdi KDB 实时";
+ document.title="Digital Canvas 0.3.8 · Verdi KDB 实时";
  document.querySelector("header .brand small")?.replaceChildren("KDB LIVE");
  $("changeLiveKdb").hidden=$("liveTreeHelp").hidden=false;
  $("empty").hidden=true;$("title").textContent="Verdi KDB 实时";$("hierarchy").textContent="尚未打开 KDB。";

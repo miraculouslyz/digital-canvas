@@ -184,7 +184,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto mi
 .mode button.active,.mode button.active:hover{color:var(--accent);background:var(--selected);border-color:var(--select-edge)}
 #panLock[aria-pressed=false]{background:var(--selected);color:var(--accent)}
 .viewport{position:relative;overflow:hidden;background:var(--canvas)}
-#canvas{width:100%;height:100%;display:block;touch-action:none;user-select:none}
+#canvas{width:100%;height:100%;display:block;background-color:var(--canvas);touch-action:none;user-select:none}
 #canvas[data-monochrome="on"]{background:#fff}
 #canvas[data-monochrome="on"] [data-pin]:hover [data-role=terminal-mark]{stroke:#000;stroke-width:2.25}
 #canvas[data-monochrome="on"] [data-cell]:hover [data-hit][data-role=module-outline],
@@ -222,6 +222,8 @@ dialog h2{display:flex;align-items:center;justify-content:space-between;font-siz
 dialog h2 button{margin:-4px}
 dialog label{display:block;font-weight:500;margin:15px 0}
 dialog input,dialog select{display:block;margin-top:6px;font-weight:400;min-height:36px}
+#projectSaveDialog .project-source-opt{display:flex;align-items:center;gap:9px}
+#projectSaveDialog #includeProjectSource{width:auto;min-height:0;margin:0}
 dialog input[type=file]{color:var(--muted);padding:5px;font-size:12px}
 input::file-selector-button{cursor:pointer;padding:5px 10px;background:var(--selected);border:0;border-radius:4px;color:var(--accent);margin-right:10px}
 .buttons{display:flex;justify-content:end;flex-wrap:wrap;gap:8px;margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
@@ -591,3 +593,17 @@ body[data-workspace=editor] #verdiWorkspace, body[data-workspace=verdi] #editorW
 #liveFocusResult li :is(code,small) { display:block; }
 #liveFocusResult li small { color:var(--muted); }
 #liveFocusFromFallback { margin:.2rem 0; }
+
+/* Keep painting surfaces opaque throughout scope changes, including embedded workspaces. */
+html{background-color:var(--base)}
+#verdiWorkspace iframe{background-color:var(--canvas)}
+:root[data-theme=light] #scrim{background:rgba(105,121,151,.13)}
+
+#shortcutDialog{width:min(710px,94vw)}
+#shortcutNotice{min-height:1.7em;margin:0 0 7px}
+#shortcutList{list-style:none;padding:0;margin:0;display:grid;gap:2px;max-height:min(48vh,450px);overflow:auto}
+#shortcutList li{display:grid;grid-template-columns:minmax(7em,1fr) minmax(6em,.8fr) minmax(6em,.8fr) auto auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--edge)}
+#shortcutList li small{color:var(--muted)}
+#shortcutList kbd{font-size:.92em;overflow-wrap:anywhere}
+#shortcutList button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+@media(max-width:520px){#shortcutList li{grid-template-columns:minmax(0,1fr) minmax(0,.85fr) auto auto}#shortcutList li small{grid-row:2;grid-column:1/-1}}

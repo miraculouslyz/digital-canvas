@@ -53,11 +53,13 @@ def app(path, port, offline_kdb=None):
                 if u.path=="/api/verdi-live/status":
                     return self.send({"available":live.available(),"can_mutate":False,
                                       **({"offline":True} if getattr(live,"offline",False) else {})})
-                if u.path in ("/","/workspace/verdi","/workspace-tabs.js","/app.js","/style.css"):
-                    fn,typ={"/workspace/verdi":("index.html","text/html; charset=utf-8"),"/workspace-tabs.js":("workspace-tabs.js","text/javascript; charset=utf-8"),"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}[u.path]
+                if u.path in ("/","/workspace/verdi","/workspace-tabs.js","/shortcuts.js","/app.js","/style.css"):
+                    fn,typ={"/workspace/verdi":("index.html","text/html; charset=utf-8"),"/workspace-tabs.js":("workspace-tabs.js","text/javascript; charset=utf-8"),"/shortcuts.js":("shortcuts.js","text/javascript; charset=utf-8"),"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}[u.path]
                     return self.send((ROOT/fn).read_bytes(),kind=typ,workspace_frame=u.path=="/workspace/verdi")
                 with lock:
                     if u.path=="/api/project":return self.send(p)
+                    if u.path=="/api/project-export":
+                        return self.send(e.project_download(p,a.get("include_source")==["1"]))
                     if u.path=="/api/source":return self.send(e.get_source(p,a.get("module",[p["top"]])[0]))
                     if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured())})
                     if u.path=="/api/view":

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Digital Canvas · Logic Workbench</title>
+  <title>Digital Canvas 0.3.8</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
 </head>
@@ -19,7 +19,7 @@
 <header>
   <div class="brand">
     <img class="logo" alt="" width="38" height="38" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
-    <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.3.7</small></div>
+    <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.3.8</small></div>
   </div>
   <nav class="actions" aria-label="工程操作">
     <button id="new" data-icon="plus">新建</button>
@@ -100,7 +100,7 @@
         </select></label>
         <button id="arrangeObjects" type="button" title="按住 Shift 或 Ctrl 多选后对齐或等距分布" disabled>对齐</button>
         <button id="addPortToolbar" type="button" data-icon="plus" title="为当前模块添加输入或输出端口">端口</button>
-        <button id="undoCanvas" type="button" title="撤销上一步编辑 (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z">撤销</button>
+        <button id="undoCanvas" type="button" title="撤销上一步编辑">撤销</button>
         <button id="canvasKeys" type="button" title="查看快捷键">快捷键</button>
         <button id="layout" data-icon="layout" title="自动布局">自动布局</button>
         <button id="liveAutoLayout" type="button" data-icon="layout" title="重排本层（仅显示）" hidden disabled>自动布局</button>
@@ -250,6 +250,15 @@
 <label>顶层名（留空自动识别）<input id="topName" placeholder="例如 example_top"></label>
 <label>或打开 Canvas 工程 / Yosys JSON<input id="jsonFile" type="file" accept=".json"></label>
 <div class="buttons"><button type="button" id="openVerdi">导入 Verdi · KDB / TSV</button><button type="button" id="closeImport">取消</button><button type="submit" class="primary" id="submitImport">导入并布局</button></div></form></dialog>
+<dialog id="projectSaveDialog" aria-labelledby="projectSaveTitle"><form id="projectSaveForm">
+<h2 id="projectSaveTitle">保存 Canvas 工程</h2>
+<p>保存可重新打开并编辑的 .canvas.json，包括层级、连线和布局。</p>
+<label class="project-source-opt"><input id="includeProjectSource" type="checkbox" aria-describedby="projectSourceHelp">附带 Verilog / SystemVerilog 源码</label>
+<p id="projectSourceHelp">默认不保存已存的 RTL 源码、标准单元仿真模型和手动附加的代码，也不写入这些源码记录的文件名和行号。勾选后会附带这些已存代码，不保证包含原始文件全文。</p>
+<p>未附带源码不等于脱敏：模块名、信号名、参数、连线、注释等仍会保存。分享前请检查。</p>
+<p id="projectSaveError" class="err" role="alert" hidden></p>
+<div class="buttons"><button id="cancelProjectSave" type="button">取消</button><button id="downloadProject" type="submit" class="primary">下载 JSON</button></div>
+</form></dialog>
 <dialog id="verdiDialog"><form id="verdiForm"><h2>导入 Verdi RTL</h2><p id="verdiHelp"></p>
 <div id="nativeKdb"><label>.daidir（相对于配置目录）<input id="kdbDir" placeholder="run/simv.daidir"></label><label>根实例完整路径<input id="kdbRoot" placeholder="example_top"></label><label>根层网络完整路径<input id="kdbNet" placeholder="example_top.sample_link"></label><label>下钻层数<select id="kdbDepth"><option>1</option><option selected>2</option></select></label></div>
 <label>或导入 Verdi 导出的连接快照（.npi.tsv）<input id="kdbSnapshot" type="file" accept=".tsv"></label>
@@ -355,6 +364,7 @@
 <div id="gridCustomRow" hidden><label for="gridCustomStep">自定义步长</label><input id="gridCustomStep" type="number" inputmode="numeric" min="1" max="200" step="1" required disabled aria-describedby="gridStepHelp"></div>
 <p id="gridStepHelp">自定义可填 1–200 的整数。点「完成」生效，不会移动已放好的器件。</p>
 </div>
+<div class="setting-row"><div><label>键盘快捷键</label><p>查看当前键位、修改、清除或恢复默认。</p></div><button type="button" id="editShortcuts">自定义快捷键</button></div>
 <div class="buttons"><button type="submit" class="primary">完成</button></div>
 </form></dialog>
 <dialog id="arrangeDialog" aria-labelledby="arrangeTitle">
@@ -406,14 +416,14 @@
   </div>
 </form>
 </dialog>
-<dialog id="shortcutDialog"><h2>快捷键</h2>
-<p>选中连线后，9 标记整条网络，0 取消该网络的标记。悬停在线上查看网络或端口名。</p>
-<p>先点击原理图：↑ ↓ ← → 每次移动视野 48 屏幕像素（可长按，不移动器件）。鼠标平移锁不影响方向键。</p>
-<p>E 进入选中的子模块实例；Ctrl + E 返回该实例的上一级。顶层不返回，标准单元不下钻。</p>
-<p>V 选择 · W 连线 · L 直线 · R 矩形 · O 椭圆 · T 文本框</p>
-<p>F 适应画布 · Delete 删除选中的连线、实例、端口或标注 · F2 重命名实例 · Esc 取消工具</p>
-<p>Ctrl / ⌘ + C、V 复制和粘贴所选实例或标注。粘贴的实例保留尺寸，引脚不自动连线。</p>
-<p>Ctrl / ⌘ + Z 撤销上一步工程编辑。<br>Ctrl / ⌘ + S 保存工程副本。输入框和对话框内保留原有文本快捷键。</p></dialog>
+<dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
+<h2 id="shortcutTitle">快捷键</h2>
+<p>点击「修改」并按下新组合。设置保存在当前浏览器，不会写进工程。浏览器或系统保留的组合可能无法使用。</p>
+<p>输入框及其他对话框保留原有键盘行为。进入/返回层级和移动视野前，先点击画布。Esc 固定用于取消，不能改绑。</p>
+<p id="shortcutNotice" role="status" aria-live="polite"></p>
+<ul id="shortcutList" aria-label="当前绑定与默认键"></ul>
+<div class="buttons"><button id="resetShortcuts" type="button">恢复默认</button><button id="closeShortcuts" type="button" class="primary">完成</button></div>
+</dialog>
 </div>
 <div id="verdiWorkspace" role="tabpanel" aria-labelledby="verdiWorkspaceTab" hidden></div>
 <script type="module" src="/app.js"></script>

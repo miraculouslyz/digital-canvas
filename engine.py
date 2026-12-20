@@ -103,6 +103,41 @@ HDL_MASK=re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/',re.S)
 HDL_BLOCK=re.compile(r'(?<![\w$\\])\b(?:module|macromodule)\s+(?:(?:automatic|static)\s+)?(\\\S+|[A-Za-z_][A-Za-z0-9_$]*)[\s\S]*?(?<![\w$\\])\bendmodule\b')
 LIB_GROUP=re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/|(?<![\w$])(?P<key>library|cell)\s*\(\s*(?:"(?P<quoted>[^"]+)"|(?P<name>[A-Za-z0-9_$.-]+))\s*\)',re.S)
 
+# Save a version-1 canvas without its source-view records. Limit the result to
+# the fields that the project loader and Yosys graph understand. Keep the full
+# graph: this is a source-free copy, NOT a design de-identification tool.
+def project_download(p,include_source=False):
+    if include_source:return p
+    def pick(obj,keys):return {key:val for key,val in obj.items() if key in keys}
+    def graph_record(obj,keys):
+        rec=pick(obj,keys)
+        if "attributes" in rec:
+            rec["attributes"]={k:v for k,v in rec["attributes"].items()
+                               if k not in ("src","cell_src","module_src")}
+        return rec
+    child_fields={
+        "ports":{"direction","bits","offset","upto","signed","attributes"},
+        "cells":{"hide_name","type","parameters","attributes","port_directions","connections"},
+        "netnames":{"hide_name","bits","offset","upto","signed","attributes"},
+        "memories":{"hide_name","width","size","start_offset","attributes"},
+    }
+    mods={}
+    for name,mod in p["design"]["modules"].items():
+        out=graph_record(mod,{"attributes","parameter_default_values"})
+        for field,keys in child_fields.items():
+            if field in mod:
+                out[field]={n:graph_record(item,keys) for n,item in mod[field].items()}
+        mods[name]=out
+    result=pick(p,{"version","top","revision","positions","port_positions","cell_geometry",
+                       "wire_routes","wire_tracks","wire_junctions","symbols","figures","cell_groups"})
+    result["design"]={"modules":mods}
+    if "verdi_connectivity_pilot" in p:
+        # Preserve read-only semantics and hierarchical instance paths. The
+        # detailed extraction report is supplemental and not part of the graph.
+        result["verdi_connectivity_pilot"]=pick(p["verdi_connectivity_pilot"],
+            {"read_only_intent","backend","paths","scope_limit","omissions"})
+    return result
+
 def source_name(raw,default=""):
     if not isinstance(raw,str):return default
     return raw.replace("\\","/").rsplit("/",1)[-1].strip()[:180] or default
