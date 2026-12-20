@@ -1,196 +1,254 @@
+<div align="center">
+
 # Digital Canvas
 
-**数字 IC 画图工具：绘制数字电路图，浏览 Verilog/SystemVerilog RTL 和门级原理图。** 支持逻辑门、模块层级、网络连接、离线 Verdi KDB 快照，以及 Verilog 和 SVG 导出。
+**本地运行的数字 IC 原理图工作台与 RTL 浏览器**  
+绘制门级电路图 · 浏览层级 Verilog / SystemVerilog · 离线整理 Verdi KDB 快照 · 导出 Verilog 与出版级 SVG
 
-**Digital IC schematic editor and RTL viewer.** Draw digital logic diagrams, inspect hierarchical Verilog/SystemVerilog designs and gate-level connections, and browse offline Verdi KDB snapshots. Runs locally.
+**Local-first Digital IC Schematic Editor & RTL Viewer**  
+Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog designs, organize offline Verdi KDB snapshots, and export clean Verilog or SVG — all running locally in your browser.
 
-**v0.3.8：快捷键可自定义。** 在设置或画布的「快捷键」入口查看、录入、清除和恢复默认键位。浏览器本地保存，不跟随工程。
+[![Version](https://img.shields.io/badge/version-v0.4.3-2563eb?style=flat-square)](RELEASE.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
 
-**v0.3.7：KDB 离线快照。** 在有 Verdi 的机器打开 KDB 后，可以从当前实例一键导出分层 JSON ZIP。不装 Verdi 的机器也能在 Canvas 的 Verdi 工作区直接选择本地 ZIP、离线逐层浏览。 编辑工程与 Verdi 浏览同窗口切换，分别保存视图状态。实时 KDB 读取需要已配置的 Verdi/NPI 环境，可在大层查询网络端点。离线快照可调整布局、走线和标注，不修改原始 KDB 或电气连接。
+[核心特性](#核心特性) · [3 分钟快速上手](#3-分钟快速上手) · [5 分钟上手指南](#5-分钟上手指南) · [快捷键速查](#快捷键速查) · [Verdi KDB](#verdi-kdb-浏览与离线快照) · [AI Agent 与 MCP](#ai-agent-与-mcp-联动) · [更新日志](RELEASE.md)
 
-编辑器对 600 个以上的单元默认不画整层，可手动打开最多 1,500 个单元的只读轻量预览。双击单元或输入当前层网络名，可打开包含详细引脚及走线的邻域。详见 [工作区操作](docs/Workspace-Tabs.md) 和 [内网部署](docs/Remote-KDB-Deployment.md)。
+<br>
 
-**本地数字电路原理图工作台。** 用标准逻辑门绘图，按实例层级查看 HDL 的连接关系，把整理后的电路导出成 Verilog 或 SVG。浏览器只是界面，工程由本机服务处理，不需要云端账号。
+![Digital Canvas v0.4.3 工作台界面预览（内置三位计数器示例）](docs/workbench-preview.png)
 
-**当前版本：v0.4.3** · [快速开始](#快速开始) · [常用操作](#常用操作) · [公开版本](#公开版本) · [联系](#联系)
+</div>
 
-![内置三位计数器，使用标准门符号](examples/counter3/counter3-symbols.svg)
+---
 
-### v0.4.3
+## 为什么选择 Digital Canvas？
 
-- 端点和新导线可准确吸附到同网络的真实拐角或已有 T 接点。遇到同一网络内原先由选中线供给的分支，会先保留原进线再调整显示关系，不会误接不同网络、反序或部分总线。
-- 自动布线优先让兼容的输入总线共用一根端口引线，再从主干沿途接出分支。找不到合适通道时可保留独立走线，不强行合并，也不覆盖既有手动画法。
-- 离线 KDB 整理只改显示，原始快照和电气连接保持不变；实时 Verdi 仍只读。
+- **纯本地运行，数据不出本机**：浏览器只作为交互界面，后端服务默认仅监听 `127.0.0.1`，无需云端账号、不上传任何设计文件。
+- **原理图、代码与层级信号一体联动**：既可以用内置逻辑门/触发器手绘原理图并导出 Verilog，也可以导入 `.v` / `.sv` / `.lib` 自动生成分层原理图，支持「电路图 / 分屏 / Verilog」三模式切换。
+- **为真实 IC 工作流优化的交互与性能**：支持 600–1,500 单元大模块的轻量预览与网络邻域聚焦、点选零重布线、自由手动拖线不扰邻线、可拖动悬浮工具栏，以及无 Verdi 环境下的离线 KDB 快照浏览与排版导出。
 
-### v0.4.2
+---
 
-- 离线 KDB 快照切换选择、平移和标注时不再重新布线。返回已打开过的层级优先恢复当前会话的走线和视角；首次打开及主动布局／布线仍会重新计算。
-- 拖动单元或端口只调整与它相连的线路。从原有线路接续，反复移动不再叠加残余折角；保留手动折点、T 接点、无关连线及撤销／重做。附近没有可用布线通道时仍可能出现视觉交叉。
-- 整理只改变显示，不改快照 ZIP、KDB、RTL 或电气连接。重新打开快照仍以原始内容为准。
+## 核心特性
 
-### v0.4.1
+### 1. 顶层模块互联与门级电路绘制
+- **分层模块互联与下钻**：支持多子模块顶层总线互联（自动区分多 bit 总线粗细与 T 形扇出接点）、实例树逐层下钻、双击子模块直接进入，以及选中子模块一键「分屏看源码」。
+- **完整内置通用器件库**：包含逻辑门（AND/OR/XOR/NAND/NOR/XNOR/NOT/BUF 及多输入变体）、多路选择器（MUX2/4/8/16）、比较器与多种 DFF 时序触发器功能模型。
+- **自由手动拖线 & T 接点联动**：自动布局与自动布线避障并优先合并同网主干；手动拖动线段不再受通道净距限制且不牵动无关导线；支持在导线真实拐角和 T 接点吸附，拖动带 T 接点的主干时支线自动伸缩相邻段。
+- **自建符号编辑器与组合拼接**：可为标准单元手绘直线、矩形、椭圆、折线轮廓，支持直接从符号库**整组插入或拆分拼接**，自由拖动或精调引脚位置。
+- **对齐、吸附与自由标注**：Shift / Ctrl 多选或左键框选后支持 8 种对齐与等距分布；内置直线、矩形、椭圆、文本框标注，适合做架构讲解图与设计评审材料。
 
-- 手动拖线不再因公共接点或自动通道不足被拦住；无法随主干一起移动的旧支线保留原来的进线路径。离线快照整理不改网表。
-- 支持在导线的真实拐角处引出分支或调整接点；离线 Verdi 整理可在其他同网线路仍提供支撑时移动共同前缀上的端点，保持其余线路原样。
-- 拖动有 T 接点的主干时，接点随主干移动，支线只伸缩相邻的一段；其他线和引脚留在原位。支持撤销，离线快照不改电气连接。
-- 浮动工具栏可拖动手柄重新定位、双击复位，并按工作区记住位置；更新浅色和深色工具栏、标注工具状态及手绘线样式预览。
+<div align="center">
+  <img src="docs/preview-hierarchy.png" alt="Digital Canvas 浅色主题下的顶层多模块总线互联与层级视图" width="880">
+  <br>
+  <sub>浅色主题 · 顶层多模块互联视图（4 模块流水线总线互联、8-bit 总线标色、T 形接点扇出与左侧层级展开）</sub>
+</div>
 
-### v0.4.0
+### 2. 现代化交互工作台
+- **左侧「层级 + 信号」上下融合面板**：上半区展开实例树，下半区同步显示当前层端口与内部网络，切换模块时自动保留信号搜索关键词，支持一键隐藏/恢复单根信号。
+- **可拖动悬浮工具栏（Dock）**：按住工具栏左侧六点抓手可拖放到画布任意位置并按工作区记住位置，拖回顶部自动磁吸，双击抓手一键复位。
+- **网络标色延伸至终端引脚**：选中连线按 `9`（或点击悬浮胶囊色点）即可整网标色，所有相连引脚同步高亮；共享总线引脚支持多色并列显示。
+- **高度可定制**：支持浅色 / 深色主题、自定义画布底色、网格样式（点阵 / 方格线 / 隐藏）、空白处左键平移开关、`Ctrl+K` 全局命令与符号搜索，以及浏览器本地自定义快捷键。
 
-- 离线 KDB「整理视图」可将支线起点拖到同网络的另一段线上形成 T 接点。改动只保存在当前图稿，可撤销，不改 KDB、RTL 或网表。
-- 手动拖线不再受自动布线的净距限制，不会牵动其它线路；自动布线仍避障，共用主干段仍受保护。
-- 手绘图线支持调色、线宽、实线／虚线和拖线段；整理视图支持直线、矩形、椭圆和文字，修复缩放和平移后的落笔偏移，SVG 可导出这些标注。
-- 右上角搜索和 Ctrl+K 在当前工作区打开，修复切到 Verdi 浏览后搜索可能卡住的问题。
-- 支持双击有效子模块下钻。自建符号可从已有符号拆分、拼接后再编辑。
+### 3. 出版级 SVG 与工程交付
+- **一键黑白线稿 + 四类独立线宽**：开启「黑白线稿」即可切换白底黑线无填色风格（工作台界面仍可保持深色），并可分别微调通用门、标准单元、子模块与连线粗细，导出 **SVG** 时自动去掉网格与编辑手柄，适合直接插入论文、PPT 或规格文档。
+- **可控的工程导出**：**「保存」** 下载可继续编辑的 `.canvas.json`，默认**不附带**已保存的 Verilog 源码与仿真模型，需要时可手动勾选附带；**「Verilog」** 导出当前工程的结构网表与新实例名（不含外观标注）。
 
-### v0.3.9
+<div align="center">
+  <img src="docs/preview-monochrome.png" alt="Digital Canvas 黑白线稿模式预览（深色界面 + 白底黑线画布）" width="880">
+  <br>
+  <sub>黑白线稿模式：画布白底黑线无填色，工作台界面仍可保持深色，一键点击顶栏「SVG」即可导出下方出版级矢量图</sub>
+</div>
 
-- 合并新版前端，保留大图操作优化与可自定义快捷键。
-- KDB 浏览支持线网标色和清除，改进逻辑符号及端口信息。
-- RTL 导入诊断显示原始文件和可用的行列号，不再只显示临时文件名。
+<br>
 
-### v0.3.8
+<div align="center">
+  <img src="examples/counter3/counter3-symbols.svg" alt="黑白线稿导出的标准门符号三位计数器 SVG" width="760">
+  <br>
+  <sub>导出的纯黑白矢量图示例（<a href="examples/counter3/counter3-gates.canvas.json">内置三位计数器工程</a>）</sub>
+</div>
 
-- **网络高亮**：给选中网络上色或清色时，连接到该网络的引脚一起变化；共用总线引脚可并列显示多种颜色。只改变显示，不修改连线或导出。
+---
 
-- 设置 → 自定义快捷键，或打开画布的快捷键面板。即时生效，检查重复绑定，支持逐项清除和恢复默认。Esc 固定用于取消。系统/浏览器保留的组合可能无法使用。
-- 大型画布点选时只更新有关图元，拖动走轻量预览，松手后一次提交并保持原布线路径规则。浅色返回层级保护不透明背景。
-- 保存 `.canvas.json` 时可选是否附带已存 RTL、标准单元仿真模型和手附代码，默认不附带。工程结构、名称、参数和画布标注仍保留，不等于脱敏。
+## 3 分钟快速上手
 
-### v0.3.7
+### 环境准备
 
-- **导出**：从当前实例自动读取可访问的子层，导出包含层级索引和逐层视图的单个 ZIP，不含原 KDB。超过导出上限的分支和超大层摘要会分别标明。
-- **离线打开**：在「Verdi 浏览」选择本地快照 ZIP，不需要填写根实例，也不用安装 VCS/Verdi 或保持 SSH。可下钻和调整画布布局；不能修改电气连接，不能查询未导出的实时网络。
-- **兼容性**：支持将 KDB 导出为可离线打开的快照。实时读取和导出需要兼容的 Verdi NPI 运行时；快照打开不需要 Verdi。部署前请按 [KDB 离线快照](docs/KDB-Snapshot.md) 核对目标环境。
+| 依赖 | 必需程度 | 说明 |
+| --- | --- | --- |
+| **Python 3.11+** | 必需 | 运行本地服务与后端引擎 |
+| **Graphviz (`dot`)** | 推荐（自动布局必需） | 安装后在终端执行 `dot -V` 可见版本号即可 |
+| **Yosys** | 自动内置备选 | `requirements.txt` 已包含 `yowasp-yosys` 开箱即用；若本机已有原生 Yosys 会自动优先使用 |
 
-### v0.3.6
+<details>
+<summary>还没装 Graphviz？点此查看一行安装命令</summary>
 
-- 在同一窗口切换编辑器和只读 Verdi 浏览，分别保留层级和视角。支持 KDB 按实例下钻、当前层布局、保持位置的重新布线。
-- 大层不强绘整图。编辑器默认上限 600 个单元，手动可打开最多 1,500 个单元的轻量预览，双击单元可查看详细邻域。KDB 大层可查询单一已声明网络的已确认端点，不保证列出所有负载。
-- 实时 KDB 读取依赖匹配的 Verdi NPI；通用 RTL 符号不代表工艺库映射结果。
+- **Windows**：`winget install Graphviz.Graphviz`（安装后重开终端执行 `dot -V` 验证）
+- **macOS**：`brew install graphviz`
+- **Ubuntu / Debian / WSL**：`sudo apt update && sudo apt install -y graphviz`
 
-### v0.3.5
+</details>
 
-- **分支接点**：选中支线后可接到同一网络的现有导线上，真实 T 接点显示圆点。重叠时优先定位可用同网主线，必要时绕障；移动接点不改变电气连接，可撤销。
-- **边栏**：拖动左右边栏改变宽度；栏内分隔线可上下拖动，刷新后记住尺寸，不改工程。双击分隔线可恢复默认。
-- **文字与操作**：长实例名和引脚名留在模块框内，优先保留总线范围，悬停可看全名；右侧走线面板把信号名、快捷键和断开操作分开。
+### Step 1：拉取代码、安装依赖并启动
 
-### v0.3.4
-
-- **画布与导航**：方向键平移视角；`E` 进入选中子模块，`Ctrl+E` 返回上一级。部分浏览器若优先响应地址栏搜索，可使用画布上的父层按钮。
-- **RTL 可视化**：新导入子层默认按数据流排列；语义匹配的 DFF、MUX 和逻辑门复用内置符号，通用库增加比较器。这里显示的是 RTL 运算，不是工艺库映射结果。
-- **端口与走线**：优先按相连引脚对齐，分开不同网络的共线段，缩短不必要的绕行；Verilog 范围保留方向和偏移（例如 `[31:0]`、`[0:7]`、`[15:8]`），旧数据不猜下标。
-- **信号显示**：可在右侧隐藏、恢复单根信号；选线用 `9` 给该网络标色、`0` 取消，悬停显示网络/端口；选择器和视图标记不改变网表。
-- **编辑与导入**：画布选中线按 `Delete` 断开选中的支路，可用 `Ctrl+Z` 撤销；导入失败显示原始文件名和行号，保留已选文件供重试。
-
-### v0.3.3
-
-- 端口符号等宽、名称外置，自动布局优先对齐到 pin；修复细小折角和布局后拖线。
-- 可从输入 pin 反向拉线、点已有导线加入同一个网络并自动布置 T 形分支。
-- 在「信号」中建内部网络并选择位宽，创建后在网络列表和引脚下拉框中可见。
-- Ctrl / ⌘ + Z 或「撤销」可回退工程编辑。历史保留在运行中的服务里，打开/导入其他工程或重启服务后重置。
-
-## 功能一览
-
-### 主题、黑白线稿和导出
-
-| 功能 | 怎么用 |
-| --- | --- |
-| **浅色 / 深色主题** | 点右上角的主题按钮切换。主题只改变显示，不改工程内容。 |
-| **黑白线稿** | 打开「设置 → 黑白线稿」。画布用白底黑线，器件内部不填色；界面仍可保持深色。再点顶栏 **「SVG」**，就能导出当前层的黑白矢量图，适合放进文档或打印。 |
-| **分类线宽** | 「设置 → 线条粗细」可分别调整通用门与触发器、标准单元、子模块、连线，也可恢复默认。总线保留自己的粗细区分，SVG 跟随当前线宽。 |
-| **整图或局部交付** | **「保存工程」** 下载可继续编辑的 `.canvas.json`；**「SVG」** 导出当前画布，保留标注，不带网格、参考线或拖拽手柄；**「Verilog」** 导出整个工程的电气连接，不含标注和外观。 |
-
-### 画图、布线和模块管理
-
-| 功能 | 怎么用 |
-| --- | --- |
-| **对齐和等距分布** | 在画布上按住 Shift 或 Ctrl 多选器件、端口、标注，再点工具栏「对齐」。支持边缘对齐、居中和横纵等距。 |
-| **拖动参考线与网格** | 「对齐参考线」在拖到其他对象的边缘或中心附近时提示并轻微吸附；「拖动吸附网格」按设定步长对齐。这两个开关可独立使用。 |
-| **正交连线** | 在选择模式拖中间线段，邻边跟着伸缩，端点保持连接。「自动布局」按器件尺寸排布并给自动走线避障；手动线默认保留，可单条恢复自动，也可在设置里选择布局时一起重排。 |
-| **自建器件符号** | 进入标准单元的「编辑符号」，用线、矩形、椭圆或折线画轮廓，也可套用 2:1 MUX 模板。引脚可拖动，也可输入精确位置；支持改顶点和撤销重做。 |
-| **层级和代码** | 从左侧实例树逐层查看，切换「电路图 / Verilog」查看结构或绑定源码。实例改名会反映在导出的网表里，不改模块定义名。 |
-| **端口和常用门** | 工具栏「端口」添加输入、输出或双向端口，可设位宽；已接到上层实例的端口受删除保护。通用库包括逻辑门、MUX、DFF 等功能模型，工艺库可另外导入。 |
-
-## 0.3.2 主要变化
-
-- **布线与布局**：拖动正交线段只调整相邻线段，连线不进入端口圈。自动布局按实际器件尺寸、引脚位置安排器件和端口，自动线优先走更短、少折的通道并绕开器件；默认保留拖过的手动线。
-- **对齐与外观**：Shift / Ctrl 多选后可对齐或等距分布。拖动参考线、黑白线稿和四类线宽都可独立设置；SVG 采用当前线稿和线宽设置。
-- **编辑与单元库**：自建符号编辑器可绘图元、拖顶点和精调引脚。工具栏可添加端口，选中端口可删除。新增七种通用 DFF 变体；拉伸器件时字号和线宽不随长宽比变形。
-
-## 快速开始
-
-需要 **Python 3.11+**。导入和导出 HDL 需要 **Yosys**；自动布局需要 **Graphviz 的 `dot`**。已有本机 Yosys 可直接使用，下面的依赖文件也提供 YoWASP Yosys 作为备选。请先安装 Graphviz 并确认新终端能执行 `dot -V`。
-
-从仓库下载源码或检出所需版本，在源码目录运行：
-
-**Windows PowerShell**
+**Windows (PowerShell)**
 
 ```powershell
+git clone https://github.com/miraculouslyz/digital-canvas.git
+cd digital-canvas
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 $env:Path = "$PWD\.venv\Scripts;$env:Path"
 .\.venv\Scripts\python.exe server.py
 ```
 
-**Linux / WSL**
+**Linux / macOS / WSL**
 
 ```bash
+git clone https://github.com/miraculouslyz/digital-canvas.git
+cd digital-canvas
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 ```
 
-打开 [127.0.0.1:8765](http://127.0.0.1:8765)，点击 **「打开示例」**。顶层有同级实例 `u_source` 和 `u_sample`，展开 `u_source` 可以继续进入第三层的 MUX 模块。也可以导入 [三位计数器工程](examples/counter3/counter3-gates.canvas.json)，体验门级原理图。
+看到 `Digital Canvas 0.4.3 · http://127.0.0.1:8765` 即启动成功。
 
-- **指定工程或端口**：启动时可加 `--project projects/my-design.canvas.json --port 8766`。默认工程是 `projects/current.canvas.json`，编辑会自动保存；新建、导入和打开示例会替换当前工程，先用 **「保存工程」** 留一份副本。
-- **自定义工具路径**：Yosys 或 Graphviz 不在 `PATH` 时，可用 `DIGITAL_CANVAS_YOSYS` 或 `DIGITAL_CANVAS_DOT` 指定可执行文件。服务只监听回环地址，不面向公网或多用户部署。
-- **离线安装**：在操作系统、架构和 Python 版本匹配的联网机器上执行 `python -m pip download -r requirements.txt -d wheels`，按内网规定传入源码、wheel 和 Graphviz 安装材料，再执行 `python -m pip install --no-index --find-links wheels -r requirements.txt`。已有兼容的 Python、Yosys 和 Graphviz 时，只跑编辑器可以不装 MCP SDK 和 YoWASP。部署前请在目标系统确认 Python 和可选工具能够运行。
+### Step 2：打开浏览器，30 秒体验第一个电路
 
-## 常用操作
+1. 浏览器访问 **[http://127.0.0.1:8765](http://127.0.0.1:8765)**。
+2. 点击顶部工具栏 **「示例」**：加载内置三层设计 `logic_select_demo`（顶层含 `u_source` 与 `u_sample`，双击 `u_source` 可直接下钻到第三层 MUX 模块）。
+3. 也可以点击 **「导入」**，在「打开 Canvas 工程 / Yosys JSON」中选择仓库自带的 [examples/counter3/counter3-gates.canvas.json](examples/counter3/counter3-gates.canvas.json)，体验标准逻辑门三位计数器。
+4. 试试点击顶栏 **「分屏」** 同步浏览原理图与源码，或按 `Ctrl+K` 全局搜索实例与网络。
 
-| 要做什么 | 怎么操作 |
+> [!TIP]
+> 默认工程自动保存在 `projects/current.canvas.json`。「新建」「示例」「导入」会替换当前打开的工程，操作前建议先点顶栏 **「保存」** 留一份 `.canvas.json` 副本。
+
+<details>
+<summary>进阶启动参数、自定义工具路径与内网离线安装</summary>
+
+#### 常用启动参数
+```bash
+# 指定端口和工程文件路径
+python server.py --port 8766 --project projects/my-design.canvas.json
+
+# 直接预载一份离线 KDB 快照 ZIP（在「Verdi 浏览」标签打开）
+python server.py --port 8766 --offline-kdb /path/to/example.kdb.zip
+```
+
+#### 自定义 Yosys / Graphviz 路径
+当 `yosys` 或 `dot` 不在系统 `PATH` 中时，可通过环境变量直接指定可执行文件：
+- `DIGITAL_CANVAS_YOSYS`：指向 `yosys` 或 `yowasp-yosys` 可执行文件
+- `DIGITAL_CANVAS_DOT`：指向 Graphviz `dot` 可执行文件
+
+#### 内网 / 离线环境安装
+1. 在操作系统、CPU 架构和 Python 版本一致的联网机器上下载离线包：
+   ```bash
+   python -m pip download -r requirements.txt -d wheels
+   ```
+2. 按内网流程传入仓库源码、`wheels/` 目录和 Graphviz 安装包，在离线机器执行：
+   ```bash
+   python -m pip install --no-index --find-links wheels -r requirements.txt
+   ```
+3. 若本机已有兼容的 Python 3.11+、原生 Yosys 与 Graphviz，仅使用网页编辑器时可不安装 MCP SDK 与 YoWASP。
+
+</details>
+
+---
+
+## 5 分钟上手指南
+
+| 你想做什么 | 怎么操作 |
 | --- | --- |
-| 手动画电路 | 工具栏「端口」可加输入、输出和双向端口。选中端口后用 Delete 或右侧按钮删除；上层仍接线的端口受保护。从元件库放置逻辑门、MUX、触发器或子模块，然后在「连线」模式接源端和目标端。 |
-| Verilog 转图 | 「导入」可分多批选择 `.v` / `.sv`，指定顶层后导入；也可导入 Yosys JSON。左侧实例树可折叠、逐层查看；大模块可用「打开邻域」只看相关区域。 |
-| 管理标准单元 | Liberty `.lib` 用来识别库单元和引脚；标准单元的 Verilog 仿真模型用「导入模型」单独加入。库分组可重命名。自建单元可画直线、矩形、椭圆、折线，或套用 2:1 MUX 模板；轮廓和引脚可单独移动、精调或撤销；仍被引用的定义不能删除。 |
-| 移动单条连线的端点 | 单击一条线，拖圆形起点到同网导线，只移动 T 形接点；拖到不同网络或新的输出引脚，需要确认且只修改所选接收端。方形终点可拖到同位宽、未连线的输入。端点操作可撤销，和 `9` 整网标色相互独立。 |
-| 编辑布局和标注 | 选择模式下拖动器件、端口和走线；拖线不会改网络。拖实例右下角缩放，右侧可锁比例、改实例名。直线、矩形、椭圆和文本框支持移动、拉伸、设置线型和线宽。Shift / Ctrl 多选后点「对齐」。自动布局默认保留手动走线；可在设置中开启重排，执行前会提示确认。 |
-| 查看源码与导出 | 「Verilog」视图查看导入或另外绑定的源码；顶栏「Verilog」按钮则导出**当前工程的连接关系**和新实例名，不覆盖原始 HDL。布局和标注不进入 `.v`。SVG 导出当前电路图，包含标注。 |
+| **手动画门级电路** | 在左侧切换 **「元件」**，点击或直接拖入逻辑门/MUX/DFF；在悬浮工具栏点 **「端口」** 添加输入/输出/双向端口；切换到 **「连线」**（`W`）模式点选引脚或已有导线拉线（支持从输入端反向拉线与自动 T 形分支）。 |
+| **导入 Verilog / Liberty 转原理图** | 点击顶栏 **「导入」**，可分批跨目录添加 `.v` / `.sv` 及可选 `.lib` 标准单元库（或导入 Yosys JSON），指定顶层名即可自动布局布线。报错时直接定位原始文件名与行列号。 |
+| **拖动走线、改接端点与 T 接点** | 在 **「选择」**（`V`）模式下单击导线：直接拖中间线段调整路径（不影响旁边导线）；拖圆形起点到同网主线或拐角可改挂 T 接点，拖到其他驱动会先提示确认；拖方形终点可改接到同位宽空闲输入。 |
+| **管理大模块与网络高亮** | 超过 600 个单元的模块默认不强绘整图，可打开最多 1,500 单元的轻量预览，**双击单元**或在右侧输入网络名点击 **「打开邻域」** 聚焦局部细节。选中导线按 `9` / `0` 可持久标色/清色，引脚同步变色。 |
+| **自定义标准单元符号** | 在左侧 **「元件」** 导入标准单元 Verilog 模型或点 **「新建单元」**，点击 **「编辑符号」** 进入符号编辑器：可画基本图元、套用模板，也可从符号库插入已有轮廓拆分拼接。 |
+| **排版美化与导出交付** | 点右上角设置图标可调整 **黑白线稿**、**四类线宽**、**网格样式/步长**、**自定义画布底色** 和 **空白处拖动平移**。完成后点顶栏 **「SVG」** 导出矢量图，**「Verilog」** 导出网表，或 **「保存」** 下载工程 JSON。 |
 
-以下为默认键位；可在「设置 → 自定义快捷键」查看当前绑定。普通编辑快捷键不会覆盖输入框和其他对话框内的文本操作。
+---
 
-| 快捷键 | 操作 |
-| --- | --- |
-| `V` / `W` | 选择 / 连线 |
-| `L` / `R` / `O` / `T` | 直线 / 矩形 / 椭圆 / 文本框 |
-| `F` / `F2` | 适应画布 / 重命名选中的实例 |
-| `Delete` / `Esc` | 删除选中的实例、端口或标注 / 取消操作 |
-| `Ctrl+C` / `Ctrl+V`（macOS 用 `⌘`） | 复制、粘贴实例或标注；实例副本的引脚不会自动接线 |
-| `Ctrl+S` / `⌘+S` | 保存工程副本 |
+## 快捷键速查
 
-## Verdi KDB 与 Agent
+所有主要快捷键均可在 **「设置 → 自定义快捷键」** 或悬浮工具栏右侧 **键盘图标** 中实时改绑、清除或一键恢复默认（设置保存在当前浏览器本地）。
 
-- **查看 Verdi 连接快照**：在 Windows 可走「导入 → 导入 Verdi · KDB / TSV」，打开预先导出的 `.npi.tsv`。有已授权的 VCS/Verdi 环境时，也可在 Linux 或 WSL 为 Canvas 配置 `VERDI_HOME` 和受限的 `DIGITAL_CANVAS_KDB_ROOT`，按根实例和网络导入 KDB 邻域。快照的电气连接只读，不能反向导出 Verilog。不读取波形。
-- **Agent / MCP**：先启动本地 Canvas，再按 [MCP 配置示例](codex-config.example.toml) 把 Python 和 `mcp_server.py` 换成本机绝对路径。Windows 虚拟环境使用 `.venv/Scripts/python.exe`。端口与 Canvas 一致。Agent 可查询层级、源码和网络，按工程修订号提交编辑，也可导出 Verilog；让 Agent 修改之前建议先保存副本。需要时可使用配套的 [Digital Canvas Skill](skills/digital-canvas/SKILL.md)。
-- **范围**：直接读 KDB 需要目标环境具有兼容的 Verdi Python NPI 和有效许可证。现有 Wave-MCP 可独立使用，Canvas 只提供候选信号路径，不解析 FSDB。
+| 快捷键 | 功能 | 快捷键 | 功能 |
+| --- | --- | --- | --- |
+| `V` / `H` / `W` | 选择 / 平移 / 连线 | `Ctrl+K` (`⌘+K`) | 全局搜索实例、网络与命令 |
+| `L` / `R` / `O` / `T` | 直线 / 矩形 / 椭圆 / 文本标注 | `Ctrl+Z` / `Ctrl+Y` | 撤销 / 重做（也支持 `Ctrl+Shift+Z`） |
+| `E` / `Ctrl+E` | 进入选中子模块 / 返回上一级 | `Ctrl+C` / `Ctrl+V` | 复制 / 粘贴实例或标注 |
+| `9` / `0` | 选中网络标色 / 取消标色 | `Ctrl+S` (`⌘+S`) | 保存 Canvas 工程副本 |
+| `F` / `方向键` | 适应画布 / 平移视野 | `F2` / `Delete` | 重命名选中实例 / 删除或断开连线 |
+| `按住 Space` 或 `中键拖动` | 临时平移画布 | `Esc` | 取消当前操作或清空选择 |
+| **拖 Dock 左侧抓手 / 双击** | 自由移动悬浮工具栏 / 一键复位居中 | **Shift / Ctrl + 点击** | 多选对象以对齐、等距分布或成组拖动 |
 
-## 公开版本
+---
 
+## Verdi KDB 浏览与离线快照
 
-见 [更新日志](RELEASE.md)。
+顶部支持 **「编辑工程」** 与 **「Verdi 浏览 · 只读」** 同窗口切换，两套工作区各自保留层级树、视角与选择状态，互不改写工程或 KDB。
 
-## 依赖与限制
+- **离线 KDB 快照（无 Verdi / 无 SSH 可用）**：在已授权的 Verdi 环境中一键点击 **「导出离线快照」**（或运行 `offline_kdb.py`）生成分层 `.zip` 快照；拷贝到任意装有 Python 3.11+ 的本地机器后，直接在 **「Verdi 浏览」** 选择该 ZIP 即可逐层浏览。
+- **离线「整理视图」与手绘图线**：离线快照支持开启悬浮工具栏的 **「整理视图」**，自由拖动模块/端口/线段/T 接点、使用 **画图线 / 图线样式 / 删图线 / 还原图线** 与图形文字标注整理讲解图，并导出带图例的 SVG；所有改动仅留在当前浏览器会话，不修改原始 ZIP、KDB 或电气连接。
+- **详细部署与使用文档**：
+  - [编辑工程与 Verdi 浏览操作说明](docs/Workspace-Tabs.md)
+  - [KDB 离线快照导出与浏览指南](docs/KDB-Snapshot.md)
+  - [内网远程 Verdi KDB 部署指南](docs/Remote-KDB-Deployment.md)
+  - [Verdi 实时视图说明](docs/Verdi-Live-035A.md)
 
-- [Yosys](https://github.com/YosysHQ/yosys) / [YoWASP](https://github.com/YoWASP/yosys) 处理 HDL；[Graphviz](https://graphviz.org/) 提供自动布局；[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) 提供本地接口。仓库不捆绑这些项目的二进制，也不包含商业 EDA 工具、PDK 或真实工程。
-- 门符号以 SVG 绘制；[CircuitVerse 教学图示](https://learn.circuitverse.org/docs/comb-ssi/logic-gates.html) 是视觉参考。符号编辑交互参考 [KiCad](https://docs.kicad.org/10.0/en/eeschema/eeschema.html) 和 [draw.io](https://www.drawio.com/docs/manual/shapes/shape-connection-points-customise/)，对齐交互参考 [PowerPoint](https://support.microsoft.com/en-us/office/graphics-visuals/align-or-arrange-objects)。这些工具都不是运行依赖。
-- 仅支持 Yosys 可处理的 HDL 子集，不直接导入加密 IP 或依赖外部 `include` 的工程。复杂工程可先在 EDA 环境导出结构网表。Liberty 不替代功能仿真模型；本工具不做签核、等价验证、STA 或晶体管级分析。
-- **分享工程前先脱敏**：`.canvas.json` 可能包含绑定的 HDL 或标准单元模型，不要把真实设计或 PDK 当作示例上传。仓库中的演示均为教学电路。
+---
 
-## 联系
+## AI Agent 与 MCP 联动
 
-有问题或建议，可发邮件给维护者：[leemike0778@gmail.com](mailto:leemike0778@gmail.com)。反馈时建议附上 Canvas 版本、操作系统、复现步骤和已脱敏的最小示例；请不要发送专有 RTL、PDK 或访问密钥。
+Digital Canvas 内置本地 MCP Server（`mcp_server.py`），支持接入 Codex 等兼容 MCP 的 AI 编程助手，实现查询模块层级、读取源码与网络、按 revision 提交电路编辑及导出 Verilog。
 
-## 许可证
+1. 先按上文启动本地 Digital Canvas 服务（默认端口 `8765`）。
+2. 参考 [codex-config.example.toml](codex-config.example.toml)，将配置中的 Python 解释器（Windows 虚拟环境为 `.venv/Scripts/python.exe`）与 `mcp_server.py` 替换为本机绝对路径，并确认 `DIGITAL_CANVAS_PORT` 一致。
+3. 如需让 Agent 更熟练地操作本工具，可搭配使用仓库内置的 [Digital Canvas Skill](skills/digital-canvas/SKILL.md)。让 Agent 批量改图前，建议先点「保存」留一份工程副本。
 
-Digital Canvas 源码采用 [MIT](LICENSE) 许可证。可选依赖和参考来源见 [第三方说明](THIRD_PARTY_NOTICES.md)。
+---
+
+## 项目结构概览
+
+```text
+digital-canvas/
+├── server.py             # 本地 HTTP 服务（仅监听 127.0.0.1）
+├── engine.py             # 网表、层级、布局、导入导出核心引擎
+├── offline_kdb.py        # Verdi KDB 离线快照导出与读取
+├── mcp_server.py         # 本地 MCP Server（AI Agent 接口）
+├── index.html / style.css / app.js / shortcuts.js / workspace-tabs.js
+├── ui/                   # 前端模块化组件（布线、符号、小地图、拖拽 Dock、命令面板等）
+├── verdi/                # 可选 Verdi NPI 桥接脚本
+├── examples/             # 内置教学示例电路（counter3、demo.v / demo.lib 等）
+├── docs/                 # 专项使用与部署文档
+└── tests/                # Python 与 Chromium 自动化回归测试
+```
+
+---
+
+## 版本动态
+
+当前公开最新版为 **v0.4.3**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+
+- **v0.4.3**：同网真实拐角与已有 T 接点吸附更精准；自动布线优先让兼容输入分支共享主干引线。
+- **v0.4.2**：离线 KDB 切换工具与返回层级不再重复重布线；拖动器件仅局部重算相连导线，不叠加残余折角。
+- **v0.4.1**：自由手动拖线与跟随主干的 T 接点；新增可拖动悬浮工具栏与独立「画布属性」（网格样式、底色、空白拖动平移）。
+- **v0.4.0 / v0.3.9**：新版工作台界面、左侧层级+信号融合面板、离线 KDB 整理视图与手绘图线、自建符号库拼接、导入源码行列定位。
+
+---
+
+## 依赖、能力边界与安全提示
+
+- **运行依赖**：HDL 解析依赖 [Yosys](https://github.com/YosysHQ/yosys) / [YoWASP](https://github.com/YoWASP/yosys)；自动布局依赖 [Graphviz](https://graphviz.org/)；Agent 接口依赖 [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)。仓库不捆绑这些项目的二进制，也不包含任何商业 EDA 工具、PDK 或专有工程。
+- **能力边界**：仅支持 Yosys 可解析的 HDL 子集，不直接导入加密 IP 或依赖外部 `` `include `` 的工程（复杂工程可先在 EDA 环境导出结构网表）。Liberty `.lib` 仅用于引脚识别，不替代功能仿真模型；本工具不做签核、形式验证、STA 或晶体管级分析。实时 Verdi KDB 读取需要兼容且已授权的 Verdi Python NPI 运行时，不解析 FSDB 波形。
+- **分享前请先脱敏**：即使保存 `.canvas.json` 时不勾选附带源码，文件中仍包含模块名、信号名、参数与连线结构，**不等于脱敏**。请勿将真实专有设计或 PDK 作为 Issue 示例上传；仓库内所有示例均为公开教学电路。
+
+---
+
+## 反馈与许可证
+
+- **问题反馈与建议**：欢迎在 GitHub 提交 Issue，或发送邮件至 [leemike0778@gmail.com](mailto:leemike0778@gmail.com)。反馈时建议附上版本号、操作系统、复现步骤与已脱敏的最小示例（请勿发送专有 RTL、PDK 或密钥）。
+- **开源协议**：本项目源码基于 **[MIT License](LICENSE)** 开源。第三方工具与参考说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
