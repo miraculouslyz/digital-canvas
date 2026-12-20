@@ -154,8 +154,9 @@ export function reassignJunctionChildren(plan, path, preferred) {
 // When a selected trunk is rerouted, remaining loads can keep receiving
 // their old physical display path. Promote direct children to independent
 // paths by copying exactly the former upstream segments. No net is added.
-export function materializeJunctionChildren(scene, key) {
-  const original = r => {
+export function materializeJunctionPath(scene, key) {
+    const r=scene.routes.get(key);
+    if (!r?.path.length) return null;
     const spans = [], seen = new Set([r.key]);
     let child = r;
     while (child.supportKey) {
@@ -171,11 +172,13 @@ export function materializeJunctionChildren(scene, key) {
     // Retain every recorded detail, including past manual turns. Only
     // consecutive duplicate vertices are redundant.
     return [...spans.reverse().flat(),...r.path].filter((p,i,a)=>!i || !samePoint(a[i-1],p));
-  };
+}
+
+export function materializeJunctionChildren(scene, key) {
   const result = new Map();
   for (const r of scene.routes.values()) {
     if (r.supportKey!==key) continue;
-    const path=original(r);
+    const path=materializeJunctionPath(scene,r.key);
     if (!path || path.length<2) continue;
     const known=(r.taps ?? []).map(i=>r.path[i]);
     for (const d of scene.dots) if (d.owner===r.owner && path.some(p=>samePoint(p,d.point))) known.push(d.point);

@@ -28,7 +28,7 @@ export function mountWorkspaceTabs(startEditor, handleShellShortcut){
      frame.src="/workspace/verdi";live.hidden=false;live.append(frame);
    }
    if(!isLive)startEditor();
-   document.title=isLive?"Digital Canvas 0.4.2 · Verdi 浏览（只读）":"Digital Canvas 0.4.2 · 编辑工程";
+   document.title=isLive?"Digital Canvas 0.4.3 · Verdi 浏览（只读）":"Digital Canvas 0.4.3 · 编辑工程";
  }
  bar.hidden=false;
  for(const [mode,button] of Object.entries(tabs))button.onclick=()=>activate(mode,true);

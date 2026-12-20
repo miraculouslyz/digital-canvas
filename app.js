@@ -1,6 +1,6 @@
 import { createPictureWires } from "/ui/picture-wires.js";
 import { replayRoute, fixedOccupancy, sharedConflict, singleAutoRoute, savedLayout, spanning,
-  privateTail, manualTaps, followTrunkTaps, reassignJunctionChildren, materializeJunctionChildren } from "/ui/fixed-routes.js";
+  privateTail, manualTaps, followTrunkTaps, reassignJunctionChildren, materializeJunctionChildren, materializeJunctionPath } from "/ui/fixed-routes.js";
 import { kdbWireSignals } from "/ui/kdb-display.js";
 import { mountWorkspaceTabs } from "/workspace-tabs.js";
 import { createShortcutPanel } from "/shortcuts.js";
@@ -846,7 +846,7 @@ function terminal(key, x, y, p, label, kind, pinInks = null) {
 
 // Junction eligibility & interaction
 function junctionEligible(key, from, k, to) {
-  if (k === key || !from?.whole || !to?.whole || from.owner !== to.owner || !to.path.some((p, i) => i && drawnLength([to.path[i - 1], p]) >= 8)) return false;
+  if (k === key || !from?.verified || !to?.verified || from.owner !== to.owner || !to.path.some((p, i) => i && drawnLength([to.path[i - 1], p]) > WIRE_EPS)) return false;
   const seen = new Set([key, k]);
   let parent = to.supportKey;
   while (parent) {
@@ -879,19 +879,46 @@ function junctionPick(point, hitKey, action = movingJunction, hits = []) {
   if (!action) return null;
   const { key, module, revision } = action, from = junctionTargets.get(key);
   if (module !== mod || revision !== rev || !from) return null;
-  const m = canvas.getScreenCTM(), scale = m ? Math.hypot(m.a, m.b) : 1;
-  const near = 9 / Math.max(0.01, scale), tie = 0.75 / Math.max(0.01, scale), xy = [point.x, point.y];
+  const m = canvas.getScreenCTM(), scale = Math.max(0.01,m ? Math.hypot(m.a,m.b) : 1);
+  const near = 9/scale, explicitNear = 4/scale, tie = 0.75/scale, xy = [point.x, point.y];
+  const taps=(sceneIndex?.dotsByOwner?.get(from.owner) ?? [])
+    .filter(p=>Math.hypot(p[0]-xy[0],p[1]-xy[1])<=explicitNear);
   let best = null;
+  const evaluate=(target,to,pos,explicit) => {
+    if (!pos || pos.distance>near) return;
+    // A real bend or T within four screen pixels wins over an inferred
+    // straight-segment projection. Existing wire geometry remains the tie-breaker.
+    const score=pos.distance-(explicit?3/scale:0);
+    const row={from,target,to,pos,score,explicit};
+    if (!best || score<best.score-tie) { best=row; return; }
+    if (Math.abs(score-best.score)>tie) return;
+    if (explicit!==best.explicit) { if (explicit) best=row; return; }
+    const coincident=pos.axis===best.pos.axis && Math.abs(pos.point[1-pos.axis]-best.pos.point[1-pos.axis])<WIRE_EPS;
+    if (target===hitKey && best.target!==hitKey || coincident && pos.length>best.pos.length+WIRE_EPS) best=row;
+  };
   for (const target of junctionPeers(from)) {
     const to=junctionTargets.get(target);
     if (!junctionEligible(key, from, target, to)) continue;
-    const pos = projectJunction(to.path, xy, near/1.5);
-    if (!pos || pos.distance > near) continue;
-    if (!best || pos.distance < best.pos.distance - tie) best = { from, target, to, pos };
-    else if (Math.abs(pos.distance - best.pos.distance) <= tie) {
-      const coincident = pos.axis === best.pos.axis && Math.abs(pos.point[1 - pos.axis] - best.pos.point[1 - pos.axis]) < WIRE_EPS;
-      if (coincident && (pos.length > best.pos.length + WIRE_EPS || pos.length === best.pos.length && target === hitKey) || !coincident && target === hitKey)
-        best = { from, target, to, pos };
+    const corner=wireCorner(to.path,xy,explicitNear);
+    evaluate(target,to,corner,Boolean(corner));
+    evaluate(target,to,junctionProjection(to.path,xy),false);
+    for (const p of taps) {
+      let path=to.path;
+      let c=wireCorner(path,p), leg=spanning(path,p);
+      // The first point is a real tap, not a port. For a dependent we must
+      // retain its old feed before the selected feeder can rejoin this path.
+      if (!c && !leg && to.supportKey && drawnLength([path[0],p])<WIRE_EPS) {
+        // Only the direct child is promoted. An indirect child's tap is
+        // still offered on its original upstream route, so the committed
+        // support does not refer to geometry only present in the preview.
+        if (to.supportKey!==key) continue;
+        const promoted=materializeJunctionPath(sceneIndex,target);
+        if (!promoted) continue;
+        path=promoted; c=wireCorner(path,p); leg=spanning(path,p);
+      }
+      const pos=c ?? (leg ? junctionProjection(path,p,false) : null);
+      if (!pos || pos.distance>WIRE_EPS) continue;
+      evaluate(target,path===to.path?to:{...to,path},{...pos,point:p,distance:Math.hypot(p[0]-xy[0],p[1]-xy[1])},true);
     }
   }
   if (best && hitKey && hitKey !== key && hitKey !== best.target) {
@@ -917,17 +944,17 @@ function refreshJunctionOccupancy(scene) {
   scene.junctionOccupancyDirty=false;
   return used;
 }
-function manualJunction(from,to,point) {
+function manualJunction(from,to,point,exact=null) {
   const used=sceneIndex?.junctionOccupancyDirty ? refreshJunctionOccupancy(sceneIndex) : from.used;
   // An explicit same-net attachment has one chosen anchor. Try a clear
   // path first, then allow a tight path without sliding the anchor.
   for (const rects of [from.obstacles,[]]) {
-    const built=sharedWireBranch(to.path,from.end,from.normal,rects,used,from.owner,manualJunctionBudget(),point);
+    const built=sharedWireBranch(to.path,from.end,from.normal,rects,used,from.owner,manualJunctionBudget(),point,exact);
     if (built) return built;
   }
   // Keep the user's exact anchor even if no automatic corridor exists.
   // A manual crossing is simply drawn, never welded to another signal.
-  const hit=projectJunction(to.path,point), end=from.end;
+  const hit=exact ?? projectJunction(to.path,point), end=from.end;
   if (!hit || drawnLength([hit.point,end])<WIRE_EPS) return null;
   const dirs=hit.corner ? [ROUTE_NORMALS.top,ROUTE_NORMALS.bottom,ROUTE_NORMALS.left,ROUTE_NORMALS.right]
     .filter(dir=>!hit.arms.some(arm=>arm[0]===dir[0] && arm[1]===dir[1]))
@@ -1458,6 +1485,7 @@ function sketch() {
   for (const [key, record] of Object.entries(layout ?? {})) if (record.trunk) parents[key] = record;
   nextScene.routes = new Map();
   nextScene.dots = [];
+  nextScene.dotsByOwner = new Map();
   nextScene.pins = new Map();
   nextScene.obstacles = obstacles;
   nextScene.tightObstacles = tightObstacles;
@@ -1498,7 +1526,30 @@ function sketch() {
     reserveTerminal(usedRoutes, pin.tip, pin.normal, pin.owners, behind, pin.extension);
   }
 
-  for (const [index, [a, b, w]] of liveRouteOrder(orderedJunctionEdges(s.edges, parents), parents, get)) {
+  // Share a real port stem only for the verified complete, ordered bus.
+  // Authored bends, joins and frozen replay are never reshuffled.
+  const order=liveRouteOrder(orderedJunctionEdges(s.edges,parents),parents,get);
+  const portFamilies=new Map(), preferredPortStems=new Set();
+  for (const [slot,[i,[a,b,w]]] of order.entries()) {
+    const A=get(a), B=get(b), meta=s.wire_signals?.[i];
+    if (a[0]!=="p" || !A || !B || meta?.whole!==true || !meta.id || A[2].direction!=="input") continue;
+    const owner=edgeOwner(a,b,w,A[2],B[2],meta), edge=JSON.stringify([a,b]);
+    const family=portFamilies.get(owner) ?? {slots:[],rows:[],authored:false,width:w};
+    family.slots.push(slot);
+    family.rows.push({row:order[slot],d:Math.abs(A[0]-B[0])+Math.abs(A[1]-B[1])});
+    family.authored ||= !!(s.wire_routes[edge] || parents[edge] || layout?.[edge]);
+    portFamilies.set(owner,family);
+  }
+  for (const [owner,family] of portFamilies) {
+    if (family.authored || family.slots.length<2 || !liveGeometry?.reroute && (family.width===1 || family.slots.length<4)) continue;
+    preferredPortStems.add(owner);
+    // For denser families route the far load first, so intermediate loads
+    // can leave the same physical line at successive explicit T junctions.
+    // Reuse ordering slots to leave every unrelated family in place.
+    family.rows.sort((a,b)=>b.d-a.d || a.row[0]-b.row[0]);
+    family.slots.forEach((slot,i)=>order[slot]=family.rows[i].row);
+  }
+  for (const [index, [a, b, w]] of order) {
     const A = get(a), B = get(b); if (!A || !B) continue;
     const netMeta = s.wire_signals?.[index], ink = inks?.get(netMeta?.id);
     const hint = wireHint(netMeta, A[2].net, B[2].net);
@@ -1529,12 +1580,22 @@ function sketch() {
       blocked = replay.blocked ?? null;
       body = replay.branch || blocked ? [] : compactOrthogonal([[x,y], ...replay.path.slice(1,-1), [u,v]]);
     }
-    if (!body) ({ body, blocked } = autoConnector([x, y], [u, v], S, T, [ax, ay], [bx, by], obstacles, tightObstacles, usedRoutes, owner, routingBudget, index));
-    let branch = replay ? replay.branch : !bend && trunk && (!blocked || join) ? sharedWireBranch(trunk, [bx, by], T, tightObstacles, usedRoutes, owner, join ? manualJunctionBudget() : branchBudget, join?.anchor) : null;
+    const prefer=preferredPortStems.has(owner) && !replay && !body && trunk;
+    const joinTrunk=()=>sharedWireBranch(trunk,[bx,by],T,tightObstacles,usedRoutes,owner,
+      join ? manualJunctionBudget() : branchBudget,join?.anchor);
+    let shared=prefer ? joinTrunk() : null;
+    // Avoid doing a competing whole connection search when there is already
+    // a clean, short orthogonal departure from the existing port trunk.
+    const efficient=shared && pathCrowding(shared.body,usedRoutes,owner)<1 &&
+      drawnLength(shared.body)<=Math.abs(bx-ax)+Math.abs(by-ay)+64;
+    if (!body && !efficient) ({ body, blocked } = autoConnector([x, y], [u, v], S, T, [ax, ay], [bx, by], obstacles, tightObstacles, usedRoutes, owner, routingBudget, index));
+    let branch = replay ? replay.branch : !bend && trunk && (!blocked || join || efficient) ? (prefer ? shared : joinTrunk()) : null;
+    if (efficient) body=[];
     if (branch && join) blocked = null;
     if (join && !branch) obscuredManualRoutes.add(key);
     const ordinary = replay ? replay.path : blocked ? [] : compactOrthogonal([[ax, ay], ...body, [bx, by]]);
-    if (!replay && branch && !join && (pathCrowding(branch.body, usedRoutes, owner) > pathCrowding(ordinary, usedRoutes, owner) + 1 || drawnCost(branch.body, usedRoutes, owner) > drawnCost(ordinary, usedRoutes, owner) + 8)) branch = null;
+    if (!efficient && !replay && branch && !join && (pathCrowding(branch.body, usedRoutes, owner) > pathCrowding(ordinary, usedRoutes, owner) + 1 ||
+        drawnCost(branch.body, usedRoutes, owner) > drawnCost(ordinary, usedRoutes, owner) + (prefer ? 36 : 8))) branch = null;
     const full = branch?.body ?? ordinary;
     const prefix = branch ? [...support.prefix,...trunk.slice(0,branch.segment)] : [];
     nextScene.routes.set(key, { key, edge:[a,b], w, owner, whole, path:full, supportKey:branch ? support.key : null,
@@ -1565,7 +1626,7 @@ function sketch() {
     }
     if (hideRoute) continue;
     if (full.length) {
-      junctionTargets.set(key, { edge: [a, b], path: full, owner, whole, end: [bx, by], normal: T, obstacles: tightObstacles, used: usedRoutes, supportKey: branch ? support.key : null });
+      junctionTargets.set(key, { edge: [a, b], path: full, owner, whole, verified: netMeta?.whole===true && Boolean(netMeta.id), end: [bx, by], normal: T, obstacles: tightObstacles, used: usedRoutes, supportKey: branch ? support.key : null });
       if (whole) addSet(junctionOwners,owner,key);
     }
     const current = selectedRoute?.key === key;
@@ -1620,7 +1681,10 @@ function sketch() {
       drawableWireTaps.set(key, { full, net, width: w, targetKey: idKey(...b) });
       hit.addEventListener("pointerdown", e => {
         if (mode !== "wire" || e.button !== 0 || busy || spacePan) return; e.stopPropagation();
-        const tap = tapPoint(key, pt(e), e); if (tap) wireClick(key, tap);
+        const tap = tapPoint(key, pt(e), e);
+        if (!tap) return;
+        if (!draft) wireStartGesture={key:tap.key,clientX:e.clientX,clientY:e.clientY};
+        wireClick(tap.key,tap);
       });
       svgLayers.wires.append(hit);
     }
@@ -1659,6 +1723,7 @@ function sketch() {
     }
     const [x,y]=point;
     nextScene.dots.push({point,owner});
+    pushMap(nextScene.dotsByOwner,owner,point);
     if ((junctionOwners.get(owner)?.size ?? 0) < 2) continue;
     svgLayers.junctions.append(sv("circle", { cx: x, cy: y, r: Math.max(3, electricalStroke(w, active) * 0.8), fill: monochrome || light ? "#000" : "#f1f5fb", "pointer-events": "none", "data-wire-junction": "true" }));
     if (liveKdbMode && liveContext?.offline && keys.some(key=>junctionTargets.get(key)?.whole)) {
@@ -2632,6 +2697,9 @@ function wireEndpointSnap(d,e,q) {
     }
   }
   if (side!=="source") return null;
+  const hitKeys=wireHitKeys(e);
+  const picked=junctionPick(q,hitKeys.find(k=>k!==key),d,hitKeys);
+  if (picked) return {...picked,kind:"junction",at:picked.pos.point};
   const from=junctionTargets.get(key), m=canvas.getScreenCTM(), near=11/Math.max(0.05,m?.a??1);
   for (const el of hits) {
     const route=el.closest?.("[data-route-hit],[data-route]"), k=route?.dataset.routeHit ?? route?.dataset.route;
@@ -2639,11 +2707,10 @@ function wireEndpointSnap(d,e,q) {
     seen.add(k);
     const to=junctionTargets.get(k), next=renderedEdges.get(k);
     if (!to || !next || !next.netMeta?.whole || next.w!==rec.w || !next.netMeta?.id) continue;
-    const same=next.netMeta.id===rec.netMeta.id;
-    if (same ? !junctionEligible(key,from,k,to) : next.a[0]==="k") continue;
+    if (next.netMeta.id===rec.netMeta.id || next.a[0]==="k") continue;
     const xy=[q.x,q.y], corner=wireCorner(to.path,xy,near/2);
-    const pos=same ? projectJunction(to.path,xy,near/2) : corner ?? junctionProjection(to.path,xy,false);
-    if (pos && pos.distance<=near && !ambiguousWireHit(wireHitKeys(e),k,xy,pos.distance,near/12)) return {kind:same?"junction":"network",to,from,pos,at:pos.point,end:next.a,net:next.netMeta.name};
+    const pos=corner ?? junctionProjection(to.path,xy,false);
+    if (pos && pos.distance<=near && !ambiguousWireHit(hitKeys,k,xy,pos.distance,near/12)) return {kind:"network",to,from,pos,at:pos.point,end:next.a,net:next.netMeta.name};
   }
   return null;
 }
@@ -2653,7 +2720,11 @@ function previewWireEndpoint(d,e,p) {
   d.snap=snap;const q=snap?.at ?? [p.x,p.y];
   const start=d.side==="source", rec=d.rec, fixedSource=rec.full[0]??[rec.ax,rec.ay];
   const a=start?q:fixedSource, b=start?[rec.bx,rec.by]:q;
-  const tangent=snap?.pos ? (snap.pos.axis===0?[0,Math.sign(b[1]-a[1])||1]:[Math.sign(b[0]-a[0])||1,0]) : null;
+  const corner=snap?.pos?.corner && snap.pos;
+  const tangent=corner ? Object.values(ROUTE_NORMALS).filter(n=>
+      !corner.arms.some(u=>u[0]===n[0] && u[1]===n[1]))
+    .sort((u,v)=>(v[0]-u[0])*(b[0]-a[0])+(v[1]-u[1])*(b[1]-a[1]))[0] :
+    snap?.pos ? (snap.pos.axis===0?[0,Math.sign(b[1]-a[1])||1]:[Math.sign(b[0]-a[0])||1,0]) : null;
   const sourceNormal=start ? (snap?.normal ?? tangent ?? ROUTE_NORMALS.right) : ROUTE_NORMALS[rec.ss];
   const targetNormal=start ? ROUTE_NORMALS[rec.ts] : (snap?.normal ?? ROUTE_NORMALS.left);
   if (!d.endpointPreview) {
@@ -2677,10 +2748,10 @@ async function finishWireEndpoint(d) {
   if (d.offlineEnd) {
     if (!d.moved || !d.snap || !canArrangeOffline() || liveActive!==d.scope ||
         d.module!==mod || d.revision!==rev || busy || selectedRoute?.key!==d.key) return;
-    const { target,pos }=d.snap, from=junctionTargets.get(d.key), to=junctionTargets.get(target);
-    if (!junctionEligible(d.key,from,target,to)) return;
+    const { target,pos,to }=d.snap, from=junctionTargets.get(d.key);
+    if (!junctionEligible(d.key,from,target,junctionTargets.get(target))) return;
     if (from.supportKey===target && drawnLength([from.path[0],pos.point])<WIRE_EPS) return;
-    const built=manualJunction(from,to,pos.point);
+    const built=manualJunction(from,to,pos.point,d.snap.explicit?pos:null);
     if (!built) { status("此处画不出可用的 T 形分支，原走线未改。",true); return; }
     if (await saveJunction(d.key,to.edge,built)) canvas.focus({preventScroll:true});
     return;
@@ -2695,7 +2766,7 @@ async function finishWireEndpoint(d) {
   if (snap.kind==="junction") {
     const {to,from,pos}=snap;
     if (!junctionEligible(d.key,from,JSON.stringify(to.edge),to)) return;
-    const built=manualJunction(from,to,pos.point);
+    const built=manualJunction(from,to,pos.point,snap.explicit?pos:null);
     if (!built) {status("该处无法形成独立的 T 形分支，请沿同网线换个位置。",true);return;}
     if (await saveJunction(d.key,to.edge,built)) {
       showSelection(...original);status("已吸附到同网线段；原引脚与电气连接不变。",false,{tone:"success"});
@@ -3330,12 +3401,30 @@ function tapPoint(key, q, event) {
     status("这里有不同网络的线重叠，请点该线不重叠的部分。",true);
     return null;
   }
-  const corner=wireCorner(tap.full,xy,5/scale);
-  if (corner) best={...best,anchor:corner.point,corner:true};
-  return {...tap,...best,kind:"wire",source:true,target:false,key};
+  let route=junctionTargets.get(key), snapKey=key;
+  const corner=wireCorner(tap.full,xy,4/scale);
+  if (corner) best={...best,anchor:corner.point,attach:corner};
+  if (route?.verified) {
+    let closest=corner?.distance ?? Infinity;
+    for (const p of sceneIndex?.dotsByOwner?.get(route.owner) ?? []) {
+      const distance=Math.hypot(p[0]-xy[0],p[1]-xy[1]);
+      if (distance>=closest || distance>4/scale) continue;
+      const base=junctionTargets.get(key);
+      const owner=spanning(base.path,p) || wireCorner(base.path,p) ? base : junctionTargets.get(base.supportKey);
+      if (!owner?.verified) continue;
+      const hinge=wireCorner(owner.path,p);
+      const pos=hinge ?? (spanning(owner.path,p) ? junctionProjection(owner.path,p,false) : null);
+      if (!pos || pos.distance>WIRE_EPS) continue;
+      closest=distance; best={...best,anchor:p,attach:pos};
+      snapKey=JSON.stringify(owner.edge);
+    }
+  }
+  const picked=drawableWireTaps.get(snapKey) ?? tap;
+  return {...picked,...best,kind:"wire",source:true,target:false,key:snapKey};
 }
 async function wireClick(key, p) {
   if (!p || busy || mode !== "wire" || s.verdi_snapshot) return;
+  if (p.kind==="wire") key=p.key;
   const name = p.net || (p.cell ? p.cell + "." + p.pin : "");
   if (p.kind === "wire" && (!p.net || p.net.includes("#"))) { status("该线的位选或拼接无法确定，请在检查器里连接。", true); return; }
   if (!p.source && !p.target) { status("这个引脚的方向未知，请用检查器。", true); return; }
@@ -3362,14 +3451,14 @@ async function wireClick(key, p) {
   }
   if (source.kind === "cell" && !source.net) rows.push({ op: "connect", cell: source.cell, pin: source.pin, net: n, undriven: true });
   if (target.kind === "cell" && !target.net) rows.push({ op: "connect", cell: target.cell, pin: target.pin, net: n });
-  if (source.corner && target.kind==="cell" && !target.net) {
+  if (source.attach && target.kind==="cell" && !target.net) {
     const to=junctionTargets.get(source.key);
-    if (!to?.whole || to.edge[0][0]==="k") {
+    if (!to?.verified || to.edge[0][0]==="k") {
       status("这个拐角不是完整的单一驱动信号，请直接选择引脚。",true); return;
     }
-    const visual=manualJunction({...to,end:target.anchor,normal:ROUTE_NORMALS[target.side]},to,source.anchor);
+    const visual=manualJunction({...to,end:target.anchor,normal:ROUTE_NORMALS[target.side]},to,source.anchor,source.attach);
     if (!visual) {status("这个拐角无法画出独立的分支，请选该线的另一段。",true);return;}
-    const edge=[to.edge[0],JSON.parse(targetKey)], record={trunk:to.edge,path:visual.body,taps:[0]};
+    const edge=[to.edge[0],JSON.parse(targetKey)], record={trunk:to.edge,path:visual.body,taps:[0],relaxed:visual.relaxed};
     rows.push({op:"route_wire",edge,junction:{trunk:to.edge,anchor:visual.junction},
       wire_layout:savedLayout(sceneIndex,JSON.stringify(edge),{edge,record})});
   }
@@ -5181,7 +5270,10 @@ async function saveJunction(key,trunk,built) {
   const edge = plan.prior.edge, junction = {trunk,anchor:built.junction};
   const wireLayout = savedLayout(sceneIndex,key,{edge,record:{trunk,path:built.body,taps:[0],relaxed:built.relaxed}});
   const junctions = {...(liveKdbMode ? liveGeometry.junctions : s.wire_junctions),[key]:junction};
-  for (const [child,row] of detached) { wireLayout[child]=row; junctions[child]=null; }
+  for (const [child,row] of detached) {
+    wireLayout[child]=liveKdbMode ? {...row,frozen:true,manual:false,free:false} : row;
+    junctions[child]=null;
+  }
   for (const [child,row] of repair?.replacements ?? []) {
     wireLayout[child]=row;
     // layout.trunk also carries this visual reparenting in editor mode.
@@ -5189,7 +5281,7 @@ async function saveJunction(key,trunk,built) {
   }
   if (!liveKdbMode) return ops([{op:"route_wire",edge,junction,wire_layout:wireLayout,
     junction_drops:[...detached.keys(),...(repair?.replacements.keys() ?? [])]}]);
-  applyOfflineGeometry({...liveGeometry,wireLayout,routes:{...liveGeometry.routes,[key]:null},junctions},
+  applyOfflineGeometry({...liveGeometry,wireLayout,routes:{...liveGeometry.routes,[key]:null,...Object.fromEntries([...detached.keys()].map(k=>[k,null]))},junctions},
     "已移动 T 形接点 · 原网络和端点不变");
   return true;
 }
@@ -5199,7 +5291,7 @@ function finishOfflineJunction(d) {
   if (canArrangeOffline() && d.moved && d.junctionChoice && action) {
     const {from,to,pos}=d.junctionChoice;
     if (Math.hypot(pos.point[0]-d.initial[0],pos.point[1]-d.initial[1])>0.5) {
-      const built=manualJunction(from,to,pos.point);
+      const built=manualJunction(from,to,pos.point,d.junctionChoice.explicit?pos:null);
       if (built) {
         saveJunction(action.key,to.edge,built).then(ok => {
           if (!ok) { inspector(); refreshVisualStates(); }
@@ -5428,8 +5520,8 @@ async function showLiveKdbPicker() {
     for (const key of ["liveKdbDir", "liveKdbRoot"]) { $(key).parentElement.hidden = openingOffline; $(key).required = !openingOffline; }
     button.textContent = openingOffline ? "打开快照" : "打开";
     if (openingOffline) {
-      document.title = "Digital Canvas 0.4.2 · 离线 KDB 快照";
-      document.querySelector(".live-only-brand small")?.replaceChildren("KDB SNAPSHOT · 0.4.2");
+      document.title = "Digital Canvas 0.4.3 · 离线 KDB 快照";
+      document.querySelector(".live-only-brand small")?.replaceChildren("KDB SNAPSHOT · 0.4.3");
       $("title").textContent = "离线 KDB 快照";
       $("liveKdbAvailability").textContent = "从本地选定的 ZIP 读取层级；不使用 Verdi 或远程连接。";
       button.disabled = false; return;
@@ -5449,8 +5541,8 @@ function adoptLive(data) {
   $("changeLiveKdb").title = data.offline ? "打开实时 KDB 或更换离线快照" : "打开 KDB 或离线快照";
   $("changeLiveKdb").textContent = "打开 KDB / 快照…";
   $("liveTreeHelp").textContent = data.offline ? "选择实例，按 Enter／空格打开。每一层都只从本地 ZIP 读取。" : "选择实例，按 Enter／空格打开。方向键浏览；首次展开时读取直属层级。";
-  document.title = data.offline ? "Digital Canvas 0.4.2 · 离线 KDB 快照" : "Digital Canvas 0.4.2 · Verdi KDB 实时";
-  document.querySelector(".live-only-brand small")?.replaceChildren(data.offline ? "KDB SNAPSHOT · 0.4.2" : "KDB LIVE · 0.4.2");
+  document.title = data.offline ? "Digital Canvas 0.4.3 · 离线 KDB 快照" : "Digital Canvas 0.4.3 · Verdi KDB 实时";
+  document.querySelector(".live-only-brand small")?.replaceChildren(data.offline ? "KDB SNAPSHOT · 0.4.3" : "KDB LIVE · 0.4.3");
   liveDialog.close();
   $("hierarchy").querySelector(".hierarchy-label")?.focus();
 }
@@ -5492,8 +5584,8 @@ $("liveKdbForm").onsubmit = async e => {
 // Bootstrap
 if (liveKdbMode) {
   document.body.classList.add("verdi-live");
-  document.title = "Digital Canvas 0.4.2 · Verdi KDB 实时";
-  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.4.2");
+  document.title = "Digital Canvas 0.4.3 · Verdi KDB 实时";
+  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.4.3");
   $("changeLiveKdb").hidden = $("liveTreeHelp").hidden = false;
   $("empty").hidden = true; $("title").textContent = "Verdi KDB 实时"; $("hierarchy").textContent = "尚未打开 KDB。";
   renderBreadcrumbs();

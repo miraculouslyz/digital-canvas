@@ -8,9 +8,15 @@
 
 **本地数字电路原理图工作台。** 用标准逻辑门绘图，按实例层级查看 HDL 的连接关系，把整理后的电路导出成 Verilog 或 SVG。浏览器只是界面，工程由本机服务处理，不需要云端账号。
 
-**当前版本：v0.4.2** · [快速开始](#快速开始) · [常用操作](#常用操作) · [版本演进](#版本演进) · [联系](#联系)
+**当前版本：v0.4.3** · [快速开始](#快速开始) · [常用操作](#常用操作) · [版本演进](#版本演进) · [联系](#联系)
 
 ![内置三位计数器，使用标准门符号](examples/counter3/counter3-symbols.svg)
+
+### v0.4.3
+
+- 端点和新导线可准确吸附到同网络的真实拐角或已有 T 接点。遇到同一网络内原先由选中线供给的分支，会先保留原进线再调整显示关系，不会误接不同网络、反序或部分总线。
+- 自动布线优先让兼容的输入总线共用一根端口引线，再从主干沿途接出分支。找不到合适通道时可保留独立走线，不强行合并，也不覆盖既有手动画法。
+- 离线 KDB 整理只改显示，原始快照和电气连接保持不变；实时 Verdi 仍只读。
 
 ### v0.4.2
 
@@ -165,9 +171,10 @@ PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 - **Agent / MCP**：先启动本地 Canvas，再按 [MCP 配置示例](codex-config.example.toml) 把 Python 和 `mcp_server.py` 换成本机绝对路径。Windows 虚拟环境使用 `.venv/Scripts/python.exe`。端口与 Canvas 一致。Agent 可查询层级、源码和网络，按工程修订号提交编辑，也可导出 Verilog；让 Agent 修改之前建议先保存副本。需要时可使用配套的 [Digital Canvas Skill](skills/digital-canvas/SKILL.md)。
 - **范围**：直接读 KDB 需要目标环境具有兼容的 Verdi Python NPI 和有效许可证。现有 Wave-MCP 可独立使用，Canvas 只提供候选信号路径，不解析 FSDB。
 
-## 版本
+## 公开版本
 
-这是 Digital Canvas 0.4.2 的公开历史源码快照。见 [本版本更新记录](RELEASE.md)。
+
+见 [更新日志](RELEASE.md)。
 
 ## 依赖与限制
 
@@ -180,9 +187,6 @@ PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 
 有问题或建议，可发邮件给维护者：[leemike0778@gmail.com](mailto:leemike0778@gmail.com)。反馈时建议附上 Canvas 版本、操作系统、复现步骤和已脱敏的最小示例；请不要发送专有 RTL、PDK 或访问密钥。
 
-## 开源许可
+## 许可证
 
-本项目源码使用 [MIT](LICENSE) 许可。所用外部工具的说明见 [第三方说明](THIRD_PARTY_NOTICES.md)。
-
-
-见 [更新日志](RELEASE.md)。
+Digital Canvas 源码采用 [MIT](LICENSE) 许可证。可选依赖和参考来源见 [第三方说明](THIRD_PARTY_NOTICES.md)。

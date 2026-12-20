@@ -512,8 +512,8 @@ export function cornerDeparture(corner, next) {
     !corner.arms.some(a=>a[0]===direction[0] && a[1]===direction[1]);
 }
 
-export function sharedWireBranch(trunk, end, normal, obstacles, used, owner, budget, anchor = null) {
-  const preferred = anchor && projectJunction(trunk, anchor);
+export function sharedWireBranch(trunk, end, normal, obstacles, used, owner, budget, anchor = null, exact = null) {
+  const preferred = anchor && (exact ?? projectJunction(trunk, anchor));
   const guarded = budget.manual ? trunk.slice(1).map((q, i) => {
     const p = trunk[i], g = 0.35;
     return [Math.min(p[0], q[0]) - g, Math.min(p[1], q[1]) - g, Math.max(p[0], q[0]) + g, Math.max(p[1], q[1]) + g];
@@ -524,7 +524,7 @@ export function sharedWireBranch(trunk, end, normal, obstacles, used, owner, bud
   for (let i = 1; i < trunk.length; i++) {
     if (preferred && i !== preferred.segment && i !== preferred.corner+1) continue;
     const a = trunk[i - 1], b = trunk[i], h = a[1] === b[1], axis = h ? 0 : 1;
-    const margin = preferred?.corner ? 0 : preferred ? Math.min(7, Math.max(4, Math.abs(a[axis] - b[axis]) / 4)) : 7;
+    const margin = preferred?.corner || exact ? 0 : preferred ? Math.min(7, Math.max(4, Math.abs(a[axis] - b[axis]) / 4)) : 7;
     const lo = Math.min(a[axis], b[axis]) + margin, hi = Math.max(a[axis], b[axis]) - margin;
     if (lo > hi) continue;
     const pos = k => Math.max(lo, Math.min(hi, k));
