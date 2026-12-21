@@ -1,5 +1,6 @@
 """Portable read-only Digital Canvas KDB scope snapshots; never extract ZIP files."""
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -143,6 +144,11 @@ class OfflineKdb:
             if not 22 <= f.seek(0,2) <= MAX_TOTAL:
                 raise ValueError("Invalid KDB snapshot ZIP")
             end=f.tell()
+            f.seek(0)
+            identity = sha256()
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                identity.update(chunk)
+            self.fingerprint = identity.hexdigest()
             f.seek(-22,2)
             sig,disk,central_disk,count,total_count,central_size,central_off,comment=struct.unpack("<4s4H2LH",f.read(22))
             if (sig!=b"PK\x05\x06" or disk or central_disk or comment or count!=total_count
@@ -199,7 +205,8 @@ class OfflineKdb:
         return True
 
     def open(self, query):
-        return self.load(self.root)
+        return {**self.load(self.root), "snapshot_fingerprint": self.fingerprint,
+                "snapshot_scopes": list(self.scopes)}
 
     def scope(self, query):
         if query.get("session") != self.token or query.get("revision") != self.rev:

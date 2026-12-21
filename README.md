@@ -8,7 +8,7 @@
 **Local-first Digital IC Schematic Editor & RTL Viewer**  
 Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog designs, organize offline Verdi KDB snapshots, and export clean Verilog or SVG — all running locally in your browser.
 
-[![Version](https://img.shields.io/badge/version-v0.4.3-2563eb?style=flat-square)](RELEASE.md)
+[![Version](https://img.shields.io/badge/version-v0.4.5-2563eb?style=flat-square)](RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
@@ -192,7 +192,7 @@ python server.py --port 8766 --offline-kdb /path/to/example.kdb.zip
 顶部支持 **「编辑工程」** 与 **「Verdi 浏览 · 只读」** 同窗口切换，两套工作区各自保留层级树、视角与选择状态，互不改写工程或 KDB。
 
 - **离线 KDB 快照（无 Verdi / 无 SSH 可用）**：在已授权的 Verdi 环境中一键点击 **「导出离线快照」**（或运行 `offline_kdb.py`）生成分层 `.zip` 快照；拷贝到任意装有 Python 3.11+ 的本地机器后，直接在 **「Verdi 浏览」** 选择该 ZIP 即可逐层浏览。
-- **离线「整理视图」与手绘图线**：离线快照支持开启悬浮工具栏的 **「整理视图」**，自由拖动模块/端口/线段/T 接点、使用 **画图线 / 图线样式 / 删图线 / 还原图线** 与图形文字标注整理讲解图，并导出带图例的 SVG；所有改动仅留在当前浏览器会话，不修改原始 ZIP、KDB 或电气连接。
+- **离线「整理视图」与手绘图线**：离线快照支持开启悬浮工具栏的 **「整理视图」**，自由拖动模块/端口/线段/T 接点、使用 **画图线 / 图线样式 / 删图线 / 还原图线** 与图形文字标注整理讲解图，并导出带图例的 SVG；使用「保存图稿 / 载入图稿」可把排版、手绘图线、标注和书签保存为独立的 JSON，下次配合同一份离线快照恢复，不修改原始 ZIP、KDB 或电气连接。详见[离线图稿说明](docs/OFFLINE-DRAWING.md)。
 - **详细部署与使用文档**：
   - [编辑工程与 Verdi 浏览操作说明](docs/Workspace-Tabs.md)
   - [KDB 离线快照导出与浏览指南](docs/KDB-Snapshot.md)
@@ -231,12 +231,11 @@ digital-canvas/
 
 ## 版本动态
 
-当前公开最新版为 **v0.4.3**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+当前公开最新版为 **v0.4.5**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
 
+- **v0.4.5（含 0.4.4 改进）**：离线 Verdi 图稿可保存和恢复；支持连续标注、线网端点导航和视角书签。
 - **v0.4.3**：同网真实拐角与已有 T 接点吸附更精准；自动布线优先让兼容输入分支共享主干引线。
 - **v0.4.2**：离线 KDB 切换工具与返回层级不再重复重布线；拖动器件仅局部重算相连导线，不叠加残余折角。
-- **v0.4.1**：自由手动拖线与跟随主干的 T 接点；新增可拖动悬浮工具栏与独立「画布属性」（网格样式、底色、空白拖动平移）。
-- **v0.4.0 / v0.3.9**：新版工作台界面、左侧层级+信号融合面板、离线 KDB 整理视图与手绘图线、自建符号库拼接、导入源码行列定位。
 
 ---
 

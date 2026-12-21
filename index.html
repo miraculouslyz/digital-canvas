@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Digital Canvas 0.4.3 · Logic Workbench</title>
-  <link rel="stylesheet" href="/style.css">
+  <title>Digital Canvas 0.4.5 · Logic Workbench</title>
+  <link rel="stylesheet" href="/style.css?v=0.4.5">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
 </head>
 <body>
@@ -12,7 +12,7 @@
   <div class="win-brand">
     <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
     <strong>Digital Canvas</strong>
-    <span class="ver-pill">0.4.3</span>
+    <span class="ver-pill">0.4.5</span>
   </div>
   <div role="tablist" aria-label="Digital Canvas 工作区">
     <button id="editorWorkspaceTab" role="tab" aria-selected="true" aria-controls="editorWorkspace">编辑工程</button>
@@ -33,7 +33,7 @@
     <button class="icon-only panel-toggle" id="openPalette" data-icon="leftPanel" aria-label="打开左侧面板" title="打开左侧面板" aria-controls="palette"></button>
     <div class="brand live-only-brand">
       <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
-      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.4.3</small></div>
+      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.4.5</small></div>
     </div>
     <button id="upScope" type="button" class="icon-only" data-icon="arrowUp" title="返回上一级模块 (Ctrl+E / Backspace)" aria-label="返回上一级模块" disabled></button>
     <div class="view-heading">
@@ -98,6 +98,7 @@
         <div class="hier-top-section" id="hierTopSection">
           <div class="pane-header">
             <h2 data-icon="tree">工程层级</h2>
+            <button id="scopeBookmarks" type="button" hidden aria-haspopup="dialog" title="记录或恢复当前实例的视角">视角书签</button>
           </div>
           <div class="pane-search" data-icon="search">
             <input type="search" id="hierarchyFilter" placeholder="筛选实例或模块…" autocomplete="off" aria-label="筛选工程层级">
@@ -222,7 +223,10 @@
             <button id="redoCanvas" type="button" data-icon="redo" title="重做 (Ctrl+Y / Ctrl+Shift+Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled><span>重做</span></button>
           </div>
           <div class="dock-group live-only">
-            <button id="offlineArrange" type="button" data-icon="align" aria-pressed="false" title="拖动模块、端口和线段；仅保留在当前打开会话" hidden><span>整理视图</span></button>
+            <button id="offlineSaveDrawing" type="button" title="将当前快照的整理结果和标注保存为独立 JSON 文件" hidden>保存图稿</button>
+            <button id="offlineLoadDrawing" type="button" title="为当前快照载入之前保存的图稿" hidden>载入图稿</button>
+            <input id="offlineDrawingFile" type="file" accept=".json,application/json" hidden>
+            <button id="offlineArrange" type="button" data-icon="align" aria-pressed="false" title="拖动模块、端口和线段；可用「保存图稿」保留整理结果" hidden><span>整理视图</span></button>
             <button id="offlineUndo" type="button" data-icon="undo" title="撤销本层整理" aria-label="撤销本层整理" hidden disabled></button>
             <button id="offlineRedo" type="button" data-icon="redo" title="重做本层整理" aria-label="重做本层整理" hidden disabled></button>
             <button id="liveAutoLayout" type="button" data-icon="layout" title="重排本层（仅显示）" hidden disabled><span>自动布局</span></button>
@@ -361,6 +365,10 @@
 </div>
 
 <footer>
+  <div id="verilogExportProgress" hidden>
+    <span role="status">正在导出 Verilog…</span>
+    <button id="cancelVerilogExport" type="button">取消等待</button>
+  </div>
   <div class="status-wrap" data-icon="check"><span id="status" role="status">载入工程…</span></div>
   <span id="cursorCoords" class="mono-dim" aria-hidden="true"></span>
   <span id="counts"></span>
@@ -408,6 +416,19 @@
   </div>
   <div class="buttons"><button id="pictureWireStyleCancel" type="button">取消</button><button type="submit" class="primary">应用</button></div>
 </form></dialog>
+
+<dialog id="bookmarkDialog" aria-labelledby="bookmarkHeading">
+  <h2 id="bookmarkHeading">视角书签</h2>
+  <p class="muted">仅限本次快照会话。重新打开快照或刷新后清空，不写入 ZIP 或工程。</p>
+  <form id="bookmarkForm">
+    <label for="bookmarkName">名称</label>
+    <input id="bookmarkName" maxlength="64" required autocomplete="off" placeholder="例如：复位分支">
+    <button id="bookmarkSubmit" type="submit" class="primary">保存当前视角</button>
+    <button id="bookmarkCancelRename" type="button" hidden>取消重命名</button>
+  </form>
+  <p id="bookmarkCount" role="status"></p>
+  <ol id="bookmarkList" aria-label="已保存的视角"></ol>
+</dialog>
 
 <dialog id="liveKdbDialog" aria-labelledby="liveKdbHeading"><form id="liveKdbForm">
 <h2 id="liveKdbHeading">打开 Verdi KDB 实时视图</h2>
@@ -655,7 +676,7 @@
 </form></dialog>
 
 <dialog id="shortcutDialog" class="shortcut-dialog" aria-labelledby="shortcutTitle">
-  <h2 id="shortcutTitle">键盘快捷键 · 0.4.3</h2>
+  <h2 id="shortcutTitle">键盘快捷键 · 0.4.5</h2>
   <p>点击「修改」并按下新组合。设置保存在当前浏览器，不会写进工程。Esc 固定用于取消，不能改绑；按住 <kbd>Space</kbd> 或鼠标中键可随时拖动画布平移。</p>
   <p id="shortcutNotice" role="status" aria-live="polite"></p>
   <ul id="shortcutList" aria-label="当前绑定与默认键"></ul>
@@ -666,5 +687,5 @@
 </dialog>
 </div>
 <div id="verdiWorkspace" role="tabpanel" aria-labelledby="verdiWorkspaceTab" hidden></div>
-<script type="module" src="/app.js"></script>
+<script type="module" src="/app.js?v=0.4.5"></script>
 </body></html>

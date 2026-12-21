@@ -1347,9 +1347,18 @@ def view(p,n,focus="",*,full=False):
             child=c["type"] in p["design"]["modules"] and not blackbox(p["design"]["modules"][c["type"]]),
             pins=[dict(name=k2,direction=d.get(k2,"unknown"),net=label(c["connections"].get(k2,[])),width=width(p,m,c,k2),range=pinrange(c,k2),bits=c["connections"].get(k2,[])) for k2 in names]))
     edges,_=links(p,m)
-    return dict(module=n,top=p["top"],revision=p["revision"],cells=cells,edges=edges,wire_signals=wire_signal_metadata(m,edges,label),unknown=unknown,focus=focus,total_cells=total,omitted_neighbors=cut,
-      ports=[dict(name=k,direction=v["direction"],width=len(v["bits"]),range=port_range(v,range_defaults),xy=p.get("port_positions",{}).get(n,{}).get(k)) for k,v in m["ports"].items()],
-      nets=[dict(name=k,width=len(v["bits"])) for k,v in m["netnames"].items() if not v.get("hide_name")],
+    wire_signals=wire_signal_metadata(m,edges,label)
+    # A sidebar row may represent an alias, a concatenation, a constant, or
+    # an undrawn net. Publish only exact conductor sets seen on drawn edges.
+    known_ids={sig["id"] for sig in wire_signals if sig["id"]}
+    def sidebar_signal(bits):
+        if not bits or any(type(b) is not int for b in bits) or len(set(bits))!=len(bits):
+            return None
+        sig=".".join(map(str,sorted(bits)))
+        return sig if sig in known_ids else None
+    return dict(module=n,top=p["top"],revision=p["revision"],cells=cells,edges=edges,wire_signals=wire_signals,unknown=unknown,focus=focus,total_cells=total,omitted_neighbors=cut,
+      ports=[dict(name=k,direction=v["direction"],width=len(v["bits"]),signal_id=sidebar_signal(v["bits"]),range=port_range(v,range_defaults),xy=p.get("port_positions",{}).get(n,{}).get(k)) for k,v in m["ports"].items()],
+      nets=[dict(name=k,width=len(v["bits"]),signal_id=sidebar_signal(v["bits"])) for k,v in m["netnames"].items() if not v.get("hide_name")],
       modules=[k for k,v in p["design"]["modules"].items() if not blackbox(v)],
       types=sorted(set(GATES)|set(p["design"]["modules"])),
       submodule_types=sorted(k for k,m2 in p["design"]["modules"].items() if not blackbox(m2)),

@@ -1,4 +1,4 @@
-/* Digital Canvas 0.4.3 — Modern EDA Workbench Design System */
+/* Digital Canvas 0.4.5 — Modern EDA Workbench Design System */
 :root {
   color-scheme: dark;
   --base: #0b0d13;
@@ -802,6 +802,8 @@ footer {
   background: var(--rail); color: var(--muted); border-top: 1px solid var(--line);
   padding: 0 12px; font-size: 11.5px;
 }
+#verilogExportProgress { display: flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--strong); }
+#cancelVerilogExport { min-height: 23px; padding: 2px 6px; text-decoration: underline; }
 .status-wrap { display: flex; align-items: center; min-width: 0; gap: 7px; margin-right: auto; }
 .status-wrap .icon { width: 14px; height: 14px; color: var(--green); }
 .status-wrap:has(.err) .icon { color: var(--danger); }
@@ -1196,3 +1198,23 @@ dialog.shortcut-dialog { width: min(720px, 94vw); }
 #canvas.offline-arrange.select-mode [data-cell], #canvas.offline-arrange.select-mode [data-module-port] { cursor: grab !important; }
 #canvas.select-mode[data-figure-tool=""] [data-figure] { cursor: move; }
 #canvas [data-active-wire-start] { stroke: var(--accent); stroke-width: 2; }
+
+/* Read-only net endpoint navigator, shared by the editor and KDB inspector. */
+.endpoint-nav { display:grid; gap:.35rem; margin:.45rem 0; }
+.endpoint-nav > small { white-space:normal; overflow-wrap:anywhere; }
+.endpoint-nav > div { display:flex; flex-wrap:wrap; gap:.35rem; }
+
+/* Offline snapshot view bookmarks */
+#hierTopSection .pane-header:has(#scopeBookmarks:not([hidden])) {display:flex; align-items:center; flex-wrap:wrap; gap:.35rem}
+#scopeBookmarks {margin-inline-start:auto; white-space:nowrap}
+#bookmarkDialog {width:min(34rem,92vw)}
+#bookmarkForm {display:flex; gap:.45rem; align-items:center; flex-wrap:wrap}
+#bookmarkName {min-width:8rem; flex:1}
+#bookmarkList {list-style:none; padding:0; max-height:46vh; overflow:auto}
+#bookmarkList li {display:flex; gap:.4rem; align-items:center; padding:.4rem 0}
+#bookmarkList li > div {min-width:0; flex:1; display:grid; justify-items:start; gap:.2rem}
+#bookmarkList small,#bookmarkList .bookmark-go {max-width:100%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap}
+#bookmarkList small {opacity:.75}
+
+/* These controls belong to offline KDB views only. */
+#offlineSaveDrawing[hidden], #offlineLoadDrawing[hidden], #offlineDrawingFile[hidden] { display: none !important; }

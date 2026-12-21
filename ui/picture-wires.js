@@ -3,7 +3,7 @@ import { sv } from "/ui/icons.js";
 // A drawing overlay, never a netlist or a source of KDB-derived wire identity.
 const NEUTRAL = "#000000", INK = "#b14ba2";
 const DEFAULT_STYLE = Object.freeze({color:INK,width:2.1,pattern:"dash"});
-const EPS = 0.1, MAX_ROUTES = 512, MAX_WAYPOINTS = 24, MAX_SCOPES = 24;
+const EPS = 0.1, MAX_ROUTES = 512, MAX_WAYPOINTS = 24;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const dist = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
 
@@ -90,7 +90,7 @@ function projectPolyline(points,point) {
 }
 
 export function createPictureWires({canvas,controls,active,visible,scope,project,ports,edges,targets,world,status,monochrome}) {
-  const cache = new WeakMap(), maskedLayers = new WeakSet();
+  const editedScopes = new WeakMap(), maskedLayers = new WeakSet();
   let state = null, currentContext = null, currentScope = "", root = null, draft = null,
       preview = null, mode = "", gesture = null, selected = null, hiddenDrawing = new Set();
   let defaults={...DEFAULT_STYLE}, manualDrag=null;
@@ -139,6 +139,19 @@ export function createPictureWires({canvas,controls,active,visible,scope,project
       status("已更新图线样式，只影响图稿");
     };
   }
+  // Nonempty, user-authored overlays belong to the opened snapshot, not the
+  // renderer’s LRU. Never store SVG, scene objects or merely visited scopes.
+  function rememberDrawing() {
+    if (!state || !currentContext) return;
+    let list=editedScopes.get(currentContext);
+    if (state.routes.size || state.hidden.size) {
+      if (!list) { list=new Map(); editedScopes.set(currentContext,list); }
+      list.set(currentScope,state);
+    } else if (list) {
+      list.delete(currentScope);
+      if (!list.size) editedScopes.delete(currentContext);
+    }
+  }
   function sync() {
     const context = visible() && project(), key = context ? scope() : "";
     if (currentContext !== context || currentScope !== key) {
@@ -146,11 +159,7 @@ export function createPictureWires({canvas,controls,active,visible,scope,project
       state=null;
     }
     if(context && !state) {
-      let list=cache.get(context);
-      if(!list){list=new Map();cache.set(context,list);}
-      state=list.get(key) ?? {routes:new Map(),hidden:new Set(),next:1};
-      list.delete(key);list.set(key,state);
-      while(list.size>MAX_SCOPES) list.delete(list.keys().next().value);
+      state=editedScopes.get(context)?.get(key) ?? {routes:new Map(),hidden:new Set(),next:1};
     }
     if (!context) state=null;
     if (!active()) resetTool();
@@ -312,7 +321,7 @@ export function createPictureWires({canvas,controls,active,visible,scope,project
     if (!state || !target) return false;
     const changed=target.kind==="manual" ? state.routes.delete(target.id)
       : !state.hidden.has(target.id) && state.hidden.size < MAX_ROUTES && (state.hidden.add(target.id),true);
-    if (changed) {selected=null;render();status(target.kind==="manual"?"已删除手绘图线":"已从图稿隐藏 KDB 连线，数据库未变");}
+    if (changed) {rememberDrawing();selected=null;render();status(target.kind==="manual"?"已删除手绘图线":"已从图稿隐藏 KDB 连线，数据库未变");}
     return changed;
   }
   function eraseTarget(target) {
@@ -332,13 +341,13 @@ export function createPictureWires({canvas,controls,active,visible,scope,project
   }
   controls.draw.onclick=()=>toggle("draw");
   controls.erase.onclick=()=>toggle("erase");
-  controls.reset.onclick=()=>{if(state){state.routes.clear();state.hidden.clear();resetTool();render();status("已清除本层手绘图线，并恢复 KDB 连线的显示");canvas.focus({preventScroll:true});}};
+  controls.reset.onclick=()=>{if(state){state.routes.clear();state.hidden.clear();rememberDrawing();resetTool();render();status("已清除本层手绘图线，并恢复 KDB 连线的显示");canvas.focus({preventScroll:true});}};
   const block=e=>{e.preventDefault();e.stopImmediatePropagation();};
   function end(ref) {
     if (!draft || same(draft.anchor,ref)) return false;
     if(state.routes.size>=MAX_ROUTES){status("本层手绘图线已达上限，请先删除不需要的线。");return false;}
     state.routes.set(state.next++,{a:draft.anchor,b:ref,bends:draft.bends,style:{...defaults}});
-    draft=null;gesture=null;render();
+    rememberDrawing();draft=null;gesture=null;render();
     status("已添加手绘图线，仅保存在图稿，不代表 KDB 连接");
     return true;
   }
@@ -472,5 +481,17 @@ export function createPictureWires({canvas,controls,active,visible,scope,project
     footer.append(background,text);pic.append(footer);
     return [x,y,w,h+24];
   }
-  return {attach,sync,prepareExport};
+  function exportDrawing(context) {
+    const ref=({kind,key,t}) => ({kind,key,...(kind==="wire"?{t}:{})});
+    return Array.from(editedScopes.get(context) ?? [], ([key,item]) =>
+      [key, {routes:Array.from(item.routes.values(), route =>
+        ({...route,a:ref(route.a),b:ref(route.b)})), hidden:[...item.hidden]}]);
+  }
+  function importDrawing(context, entries) {
+    editedScopes.set(context, new Map(entries.map(([key,item])=>[key,{
+      routes:new Map(item.routes.map((route,i)=>[i+1,route])), hidden:new Set(item.hidden), next:item.routes.length+1,
+    }])));
+    if (context === currentContext) { state=null; resetTool(); sync(); }
+  }
+  return {attach,sync,prepareExport,exportDrawing,importDrawing};
 }

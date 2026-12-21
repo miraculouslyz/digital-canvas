@@ -7,6 +7,8 @@ import { createShortcutPanel } from "/shortcuts.js";
 import { sv, icon, iconButton, hydrateIcons } from "/ui/icons.js";
 import { showToast, uiConfirm, uiPrompt, uiAlert } from "/ui/toast.js";
 import { renderVerilogHtml } from "/ui/verilog-highlight.js";
+import { mountViewBookmarks } from "/ui/view-bookmarks.js";
+import { encodeDrawing, decodeDrawing } from "/ui/offline-drawing-codec.js";
 import { createMinimap } from "/ui/minimap.js";
 import { openContextMenu, closeContextMenu } from "/ui/context-menu.js";
 import { createCommandPalette } from "/ui/command-palette.js";
@@ -429,13 +431,13 @@ function updateHistoryButtons() {
   $("undoCanvas").disabled = liveKdbMode || !canUndo;
   $("redoCanvas").disabled = liveKdbMode || !canRedo;
 }
-async function api(path, b) {
+async function api(path, b, signal) {
   if (editorParked() && b !== undefined) throw Error("请先切换至编辑工程。");
   if (largeEditorOverview() && b !== undefined && ["ops", "undo", "redo", "source-models", "layout"].includes(path))
     throw Error("大图预览只读，请先打开局部邻域再编辑。");
   if (liveKdbMode && !["verdi-live/status", "verdi-live/open", "verdi-live/scope", "verdi-live/focus"].includes(path))
     throw Error("KDB 实时视图只读，不访问或写入 Canvas 工程。");
-  const r = await fetch("/api/" + path, b === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+  const r = await fetch("/api/" + path, b === undefined ? { signal } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
   const d = await r.json();
   if (!r.ok) {
     const e = Error(d.error ?? r.status);
@@ -452,6 +454,30 @@ async function api(path, b) {
 // Camera, ViewBox & Minimap
 let box = [0, 0, 1000, 550], dims = [1000, 550], fitted = true, bounds = [0, 0, 1000, 550];
 let viewFrame = 0, destination = null, prevScale = 1;
+// Dense offline SVGs cost more to paint than to calculate. Fold wheel samples into
+// one target per display frame, without discarding ticks or changing their anchors.
+let wheelFrame = 0, wheelTarget = null;
+function denseOfflineView() {
+  return liveKdbMode && liveContext?.offline && s && (s.cells.length >= 256 || s.edges.length >= 512);
+}
+function cancelWheelView() {
+  if (wheelFrame) cancelAnimationFrame(wheelFrame);
+  wheelFrame = 0; wheelTarget = null;
+}
+function flushWheelView() {
+  const target = wheelTarget;
+  cancelWheelView();
+  if (!target || target.scene !== s || target.context !== liveContext) return;
+  box = target.box; setView();
+}
+function queueWheelView(to) {
+  if (!wheelFrame) {
+    stopCamera();
+    wheelFrame = requestAnimationFrame(flushWheelView);
+  }
+  wheelTarget = { box: to, scene: s, context: liveContext };
+  fitted = false;
+}
 
 const minimap = createMinimap({
   canvasEl: $("minimapCanvas"),
@@ -485,6 +511,7 @@ function setView() {
   minimap.render();
 }
 function stopCamera() {
+  cancelWheelView();
   if (viewFrame) cancelAnimationFrame(viewFrame);
   viewFrame = 0; destination = null;
 }
@@ -506,25 +533,70 @@ function moveCamera(to, ms) {
   }
   frame(start);
 }
+// Subsequent clicks, pans and key commands must hit-test the committed geometry.
+window.addEventListener("pointerdown", () => { if (wheelFrame) flushWheelView(); }, true);
+window.addEventListener("keydown", () => { if (wheelFrame) flushWheelView(); }, true);
 canvas.addEventListener("pointerdown", stopCamera, true);
 function centerView(scale, x, y, ms = 0) {
   const w = canvas.clientWidth / scale, h = canvas.clientHeight / scale;
   moveCamera([x - w / 2, y - h / 2, w, h], ms);
 }
+// Use the same model-space extents for a full render and for an incremental
+// move. No DOM measurement, routing, redraw or camera changes are needed.
+function visualExtent(data, points, draft) {
+  let leftEdge = Infinity, rightEdge = -Infinity, topEdge = Infinity, bottomEdge = -Infinity;
+  const include = (x, y) => {
+    leftEdge = Math.min(leftEdge, x); rightEdge = Math.max(rightEdge, x);
+    topEdge = Math.min(topEdge, y); bottomEdge = Math.max(bottomEdge, y);
+  };
+  for (const c of data.cells) { include(...c.xy); include(c.xy[0] + c.dim[0], c.xy[1] + c.dim[1]); }
+  for (const f of [...Object.values(data.figures), ...(draft ? [draft] : [])]) {
+    include(f.x, f.y); include(f.x + f.width, f.y + f.height);
+  }
+  for (const [x, y, p] of points.values()) {
+    if (p.kind === "port") {
+      const extent = MODULE_PORT_WIDTH + MODULE_PORT_LABEL_GAP + MODULE_PORT_BODY_GAP + labelWidth(modulePortLabel(p.net, p)) + 3;
+      include(x + (p.target ? extent : -extent), y - 9); include(x, y + 9);
+    } else if (p.kind !== "cell") include(x + (p.target ? 112 : -112), y);
+    else { const t = terminalGeometry(x, y, p, monochrome); include(t.wireX, t.wireY); }
+    if (p.label) {
+      const { anchor, dx, dy, extent } = p.label;
+      include(x + dx - (anchor === "start" ? 0 : anchor === "middle" ? extent / 2 : extent), y + dy - 13);
+      include(x + dx + (anchor === "end" ? 0 : anchor === "middle" ? extent / 2 : extent), y + dy + 4);
+    }
+  }
+  return {include, get right() { return rightEdge; }, finish() {
+    if (!Number.isFinite(leftEdge)) return [0, 0, 745, 345];
+    const W = Math.max(680, rightEdge - leftEdge + 56), H = Math.max(340, bottomEdge - topEdge + 72);
+    return [(leftEdge + rightEdge - W) / 2, (topEdge + bottomEdge - H) / 2, W, H];
+  }};
+}
+function currentVisualBounds() {
+  // Basic movements keep a cheap conservative extent for the minimap. An
+  // exact consumer can shrink old extrema after the gate or port moves back.
+  if (sceneIndex?.visualBoundsDirty && sceneIndex.data === s) {
+    const extent = visualExtent(s, renderedPoints, null);
+    for (const r of sceneIndex.routes.values())
+      for (const p of r.stubs || r.path) extent.include(...p);
+    bounds = extent.finish();
+    sceneIndex.visualBoundsDirty = false;
+  }
+  return bounds;
+}
 function fit(smooth = false) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
-  const [x, y, W, H] = bounds;
+  const [x, y, W, H] = currentVisualBounds();
   const scale = Math.min(w / W, Math.max(1, h - Math.min(110, h * 0.24)) / H);
   fitted = true;
   centerView(scale, x + W / 2, y + H / 2 - Math.min(10, h * 0.02) / scale, smooth ? duration : 0);
 }
-function focusOnWorldPoint(wx, wy) {
+function focusOnWorldPoint(wx, wy, smooth = true) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   fitted = false;
   const scale = Math.max(prevScale, 0.85);
-  centerView(scale, wx, wy, duration);
+  centerView(scale, wx, wy, smooth ? duration : 0);
 }
 new ResizeObserver(() => {
   if (!canvas.clientWidth || !canvas.clientHeight) return;
@@ -533,11 +605,14 @@ new ResizeObserver(() => {
 }).observe($("viewport"));
 
 function zoomAt(p, r, wheel = false) {
-  const base = destination || box;
+  const denseWheel = wheel && !drag && denseOfflineView();
+  const base = (denseWheel && wheelTarget?.box) || destination || box;
   if (base[2] * r < 180 || base[2] * r > 300000) return;
   fitted = false;
   const x = (p.x - box[0]) / box[2], y = (p.y - box[1]) / box[3];
-  moveCamera([base[0] + x * base[2] * (1 - r), base[1] + y * base[3] * (1 - r), base[2] * r, base[3] * r], duration * (wheel ? 0.65 : 1));
+  const to = [base[0] + x * base[2] * (1 - r), base[1] + y * base[3] * (1 - r), base[2] * r, base[3] * r];
+  if (denseWheel) queueWheelView(to);
+  else moveCamera(to, duration * (wheel ? 0.65 : 1));
 }
 const center = () => ({ x: box[0] + box[2] / 2, y: box[1] + box[3] / 2 });
 $("zoomIn").onclick = () => zoomAt(center(), 1 / 1.2);
@@ -1366,12 +1441,13 @@ function captureOfflineRoutes(scene) {
 }
 function rememberOfflineCamera(scope) {
   if (!liveContext?.offline || !scope || !sceneIndex || sceneIndex.data!==s) return;
+  if (wheelFrame) flushWheelView();
   let map=offlineCameras.get(liveContext);
   if (!map) offlineCameras.set(liveContext,map=new Map());
   map.delete(scope); map.set(scope,{box:box.slice(),fitted});
   while (map.size>64) map.delete(map.keys().next().value);
 }
-function sketch() {
+function sketch(options) {
   sceneIndex = null;
   if (!s) return;
   if (largeEditorOverview()) { paintLargeEditorOverview(); return; }
@@ -1432,27 +1508,9 @@ function sketch() {
   }
   renderedPoints = points;
 
-  let leftEdge = Infinity, rightEdge = -Infinity, topEdge = Infinity, bottomEdge = -Infinity;
-  const include = (x, y) => {
-    leftEdge = Math.min(leftEdge, x); rightEdge = Math.max(rightEdge, x);
-    topEdge = Math.min(topEdge, y); bottomEdge = Math.max(bottomEdge, y);
-  };
-  for (const c of s.cells) { include(...c.xy); include(c.xy[0] + c.dim[0], c.xy[1] + c.dim[1]); }
+  const extent = visualExtent(s, points, draftFigure);
   for (const f of [...Object.values(s.figures), ...(draftFigure ? [draftFigure] : [])]) {
-    include(f.x, f.y); include(f.x + f.width, f.y + f.height);
     mx = Math.max(mx, f.x, f.x + f.width); my = Math.max(my, f.y, f.y + f.height);
-  }
-  for (const [x, y, p] of points.values()) {
-    if (p.kind === "port") {
-      const extent = MODULE_PORT_WIDTH + MODULE_PORT_LABEL_GAP + MODULE_PORT_BODY_GAP + labelWidth(modulePortLabel(p.net, p)) + 3;
-      include(x + (p.target ? extent : -extent), y - 9); include(x, y + 9);
-    } else if (p.kind !== "cell") include(x + (p.target ? 112 : -112), y);
-    else { const t = terminalGeometry(x, y, p, monochrome); include(t.wireX, t.wireY); }
-    if (p.label) {
-      const { anchor, dx, dy, extent } = p.label;
-      include(x + dx - (anchor === "start" ? 0 : anchor === "middle" ? extent / 2 : extent), y + dy - 13);
-      include(x + dx + (anchor === "end" ? 0 : anchor === "middle" ? extent / 2 : extent), y + dy + 4);
-    }
   }
 
   // Create clean SVG layer stack
@@ -1610,7 +1668,7 @@ function sketch() {
       if (branch) reserveJunction(branch.junction, usedRoutes, owner);
     }
     const data = blocked ? "M " + ax + " " + ay + " L " + blocked[0].join(" ") + " M " + bx + " " + by + " L " + blocked[1].join(" ") : pathPoints(full);
-    for (const [px, py] of blocked ? [[ax, ay], [bx, by], ...blocked] : full) { include(px, py); mx = Math.max(mx, px); my = Math.max(my, py); }
+    for (const [px, py] of blocked ? [[ax, ay], [bx, by], ...blocked] : full) { extent.include(px, py); mx = Math.max(mx, px); my = Math.max(my, py); }
     // A geometry-only edit cannot turn a chance overlap into a new tap.
     // Track existing departures separately from SVG crossings, including
     // those of peers crossed by the newly placed wire.
@@ -1914,12 +1972,11 @@ function sketch() {
   if (liveKdbMode && liveContext?.offline && liveGeometry && !livePending) {
     cacheOfflineRoutes(liveGeometry,captureOfflineRoutes(nextScene)); rememberLiveGeometry();
   }
-  dims = [Math.max(mx + 45, rightEdge + 30), my + 45];
-  const W = Math.max(680, rightEdge - leftEdge + 56), H = Math.max(340, bottomEdge - topEdge + 72);
-  bounds = isFinite(leftEdge) ? [(leftEdge + rightEdge - W) / 2, (topEdge + bottomEdge - H) / 2, W, H] : [0, 0, 745, 345];
+  dims = [Math.max(mx + 45, extent.right + 30), my + 45];
+  bounds = extent.finish();
   rebuildOverlay();
   pictureWires.sync();
-  setView();
+  if (!options?.deferCamera) setView();
   updateSelectionPill();
   syncSourceCrossProbe();
 }
@@ -2137,7 +2194,10 @@ async function finishVisualDrag(d) {
     if (!d.moved) { f.width = f.kind === "text" ? 160 : 110; f.height = f.kind === "line" ? 0 : 64; }
     if (f.kind === "line" && f.width === 0 && f.height === 0) f.width = 1;
     const key = "figure_" + crypto.randomUUID().replaceAll("-", "");
-    selectedFigure = key; setMode("pointer");
+    // Offline Verdi markup is a drawing tool: leave it armed between strokes.
+    // The RTL editor keeps its existing one-shot selection behavior.
+    if (canArrangeOffline()) selectedFigure = "";
+    else { selectedFigure = key; setMode("pointer"); }
     if (await ops([{ op: "annotation", id: key, value: f }]) && f.kind === "text") openInlineTextEditor(key);
     return;
   }
@@ -2897,8 +2957,87 @@ function figureInspector(place, key) {
   const del = btn("删除标注", () => removeSelection()); del.className = "delete"; place.append(del);
 }
 
-function inspector() {
+// One-layer endpoint navigation: identity is the current view + verified
+// conductor ID, never the caption, width, or a partial name match. No route
+// is created or rewritten here; lists are built only after a selection.
+let endpointNav = null;
+function clearEndpointNav() {
+  endpointNav?.marker?.remove();
+  endpointNav = null;
+}
+function visibleNetEndpoints(signalId) {
+  const ends = new Map();
+  const indexed = sceneIndex.edgesByNet.get(signalId);
+  // RTL already indexes nets. KDB doesn't; inspect rendered edges lazily, on
+  // selection only, then step through the deduplicated list in O(1).
+  const records = indexed ? Array.from(indexed, k => renderedEdges.get(k)) : renderedEdges.values();
+  for (const rec of records) {
+    if (rec?.netMeta?.id !== signalId || rec.netMeta.constant) continue;
+    for (const end of [rec.a, rec.b]) {
+      if (end[0] !== "c" && end[0] !== "p") continue;
+      const key = idKey(...end), pin = renderedPinEls.get(key)?.p;
+      if (!pin || ends.has(key)) continue;
+      const pinName = pin.native_name || end[2];
+      const name = end[0] === "p" ? "端口 " + pinName : (pin.ownerCaption || end[1]) + "." + pinName;
+      ends.set(key, {key, name});
+    }
+  }
+  return [...ends.values()];
+}
+function appendEndpointNav(parent, signalId) {
+  if (typeof signalId !== "string" || !signalId || sceneIndex?.data !== s) return;
+  if (!endpointNav || endpointNav.data !== s || endpointNav.scene !== sceneIndex || endpointNav.id !== signalId) {
+    clearEndpointNav();
+    const items = visibleNetEndpoints(signalId);
+    if (!items.length) return;
+    endpointNav = {data:s, scene:sceneIndex, id:signalId, items, at:-1, marker:null};
+  }
+  const state = endpointNav;
+  const section = txtHtml("div", ""); section.className = "endpoint-nav"; section.dataset.endpointNav = "";
+  section.setAttribute("role", "group"); section.setAttribute("aria-label", "本层网络端点");
+  const summary = txtHtml("small", ""); summary.setAttribute("role","status"); summary.setAttribute("aria-live","polite");
+  const buttons = txtHtml("div","");
+  // Let native buttons handle Enter/Space, rather than global canvas hotkeys.
+  buttons.onkeydown = e => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); };
+  const refresh = () => { const i=state.at, n=state.items.length;
+    summary.textContent = i<0 ? "本层可见端点：" + n + " 个" : (i+1) + "/" + n + " · " + state.items[i].name;
+    summary.title = summary.textContent;
+  };
+  function step(dir) {
+    if (state !== endpointNav || s !== state.data || sceneIndex?.data !== s || !section.isConnected ||
+        busy || drag || (liveKdbMode && (!liveContext || livePending))) return;
+    if (state.scene !== sceneIndex) {
+      const oldKey=state.items[state.at]?.key;
+      state.items=visibleNetEndpoints(signalId); state.at=state.items.findIndex(item=>item.key===oldKey);
+      state.scene=sceneIndex;
+      if (!state.items.length) { clearEndpointNav(); section.remove(); return; }
+    }
+    const n=state.items.length, i=state.at<0 ? (dir>0?0:n-1) : (state.at+dir+n)%n;
+    const pin=renderedPinEls.get(state.items[i].key);
+    if (!pin?.el.isConnected) return;
+    // Geometry may have been translated in place. Place the sight in the
+    // terminal's local coordinates and center the camera in world coordinates.
+    const local=terminalGeometry(pin.domX,pin.domY,pin.p,monochrome);
+    const world=terminalGeometry(pin.x,pin.y,pin.p,monochrome);
+    if (!state.marker) {
+      state.marker=sv("g", {"data-endpoint-locator":"", "data-editor-only":"yes", "pointer-events":"none", "aria-hidden":"true", fill:"none"});
+      for (const [r,color,w] of [[11,paint("background"),5],[11,paint("accent"),2.5]])
+        state.marker.append(sv("circle",{r,stroke:color,"stroke-width":w,"vector-effect":"non-scaling-stroke"}));
+    }
+    state.marker.setAttribute("transform", "translate("+local.cx+" "+local.cy+")");
+    pin.el.append(state.marker);
+    state.at=i; refresh(); focusOnWorldPoint(world.cx,world.cy,false);
+  }
+  for (const [text,dir] of [["上一个",-1],["下一个",1]]) {
+    const b=btn(text,()=>step(dir)); b.setAttribute("aria-label",text+"网络端点"); buttons.append(b);
+  }
+  refresh(); section.append(summary,buttons); parent.append(section);
+}
+function inspector(listedNet = null) {
   const place = $("selection"), c = s?.cells.find(c => c.name === selected), pinfo = s?.ports.find(p => p.name === selectedPort);
+  const signalId = arrangedKeys.size || selectedFigure ? null : pinfo ? pinfo.signal_id :
+    selectedRoute ? selectedWireMeta()?.id : c ? null : listedNet?.signal_id;
+  if (endpointNav && (endpointNav.id !== signalId || endpointNav.data !== s || endpointNav.scene !== sceneIndex)) clearEndpointNav();
   place.dataset.current = c?.name || "";
   place.replaceChildren();
   if (arrangedKeys.size) {
@@ -2913,6 +3052,7 @@ function inspector() {
   if (pinfo) {
     const dir = { input: "输入端口", output: "输出端口", inout: "双向端口" }[pinfo.direction];
     place.append(txtHtml("h3", pinfo.name), txtHtml("p", dir + " · " + pinfo.width + " bit"));
+    appendEndpointNav(place, signalId);
     if (!s.verdi_snapshot) {
       const del = btn("删除端口", removeSelectedPort); del.id = "removePort"; del.className = "delete"; place.append(del);
     }
@@ -2928,6 +3068,7 @@ function inspector() {
     const types = txtHtml("div", ""); types.className = "wire-inspector-types";
     types.append(txtHtml("small", selectedRoute.net.startsWith("端口") ? "端口连线" : "网络连线"), txtHtml("span", modeCopy));
     panel.append(types, title);
+    appendEndpointNav(panel, signalId);
     if (!liveKdbMode) {
       panel.append(txtHtml("p","起点："+reanchorEndpointName(edge[0])+" → 接收端："+reanchorEndpointName(edge[1])));
       const reason=wireEndBlockReason(renderedEdges.get(key),"source");
@@ -2977,6 +3118,12 @@ function inspector() {
     }
     if (actions.childElementCount) panel.append(actions);
     place.append(panel);
+    return;
+  }
+  if (listedNet && !c) {
+    place.append(txtHtml("h3", listedNet.name), txtHtml("p", "本层网络 · " + listedNet.width + " bit"));
+    appendEndpointNav(place, signalId);
+    if (!endpointNav) place.append(txtHtml("small", "当前视图没有可确认的完整端点列表；可点选一段已解析的连线。"));
     return;
   }
   if (!c) { place.append($("selectionHint").content.cloneNode(true)); return; }
@@ -3280,7 +3427,7 @@ for (const b of document.querySelectorAll(".sig-tab[data-sig-kind]")) {
   };
 }
 
-function paintScopeData(reset, liveReport = null) {
+function paintScopeData(reset, liveReport = null, savedCamera = null) {
   $("counts").textContent = s.cells.length + (s.focus ? "/" + s.total_cells : "") + " 实例 · " + s.ports.length + " 端口" + (s.omitted_neighbors ? " · 已截断 " + s.omitted_neighbors : "");
   $("nets").replaceChildren(...s.nets.map(n => new Option(n.name + " (" + n.width + " bit)", n.name)));
   const scopeTag = $("signalScopeTag");
@@ -3299,7 +3446,8 @@ function paintScopeData(reset, liveReport = null) {
   renderPortAndNetLists();
 
   $("diagnostic").replaceChildren();
-  for (const k of ["exportV", "wire", "addPort", "addPortToolbar", "addNet"]) $(k).disabled = s.verdi_snapshot;
+  syncVerilogExportButton();
+  for (const k of ["wire", "addPort", "addPortToolbar", "addNet"]) $(k).disabled = s.verdi_snapshot;
   if (s.verdi_snapshot && mode === "wire") setMode("pointer");
   if (liveReport?.hierarchy_only === true) {
     $("diagnostic").append(txtHtml("p", "当前层只读浏览：未生成连线图，因此没有可供核对的本层连线省略统计。"));
@@ -3328,8 +3476,14 @@ function paintScopeData(reset, liveReport = null) {
   }
   s.unknown.slice(0, 15).forEach(n => { const x = document.createElement("div"); x.className = "warn"; x.textContent = "未解析引脚方向：" + n; $("diagnostic").append(x); });
   $("empty").hidden = Boolean(s.cells.length || s.ports.length || Object.keys(s.figures).length || figureTool);
-  sketch(); inspector();
-  if (reset) fit();
+  // A fresh SVG grid must be initialized, but not with the outgoing scope's
+  // camera and not with a transient Fit before applying the saved camera.
+  const deferCamera = reset && liveKdbMode && liveContext?.offline &&
+    (savedCamera || (canvas.clientWidth > 0 && canvas.clientHeight > 0));
+  sketch({ deferCamera }); inspector();
+  if (savedCamera) {
+    stopCamera(); box = savedCamera.box.slice(); fitted = savedCamera.fitted; setView();
+  } else if (reset) fit();
 }
 
 // Ops, Undo & Redo
@@ -3687,12 +3841,14 @@ function renderSignalNets() {
   const preferred = nets.find(n => n.name === preferredSignalNet);
   const visible = (preferred ? [preferred, ...nets.filter(n => n !== preferred)] : nets).slice(0, 140);
   $("signalNetCount").textContent = "内部网络（" + nets.length + "）";
-  const rows = visible.map(({ name, width }) => {
+  const rows = visible.map(net => {
+    const {name, width} = net;
     const wrap = document.createElement("div"); wrap.className = "port-item";
     const b = btn("", () => {
+      arrangedKeys.clear(); selected = ""; selectedPort = ""; selectedFigure = ""; selectedRoute = null;
       signalVisibilitySelection = { module: mod, name };
       $("netQuery").value = filter === name.toLowerCase() ? "" : name;
-      applyFilter();
+      applyFilter(); inspector(net);
       status(name + " · " + width + " bit。");
     });
     b.dataset.signalNet = name; b.dataset.signalName = name; b.className = "port-row"; b.title = name;
@@ -3815,7 +3971,7 @@ canvas.addEventListener("pointerdown", e => {
 canvas.addEventListener("pointerdown", e => {
   if (e.button !== 0 || !s || busy || spacePan || mode === "pan") return;
   if (!e.target.hasAttribute("data-blank")) return;
-  if (selected || selectedPort || selectedFigure || selectedRoute || draft || arrangedKeys.size) {
+  if (selected || selectedPort || selectedFigure || selectedRoute || endpointNav || draft || arrangedKeys.size) {
     selected = ""; selectedPort = ""; draft = null; selectedFigure = ""; selectedRoute = null; arrangedKeys.clear();
     inspector(); refreshVisualStates();
   }
@@ -3986,6 +4142,11 @@ canvas.addEventListener("wheel", e => {
     // Trackpad 2-finger pan
     const m = canvas.getScreenCTM();
     if (!m) return;
+    if (!drag && denseOfflineView()) {
+      const base = wheelTarget?.box || box;
+      queueWheelView([base[0] + e.deltaX / m.a * base[2] / box[2], base[1] + e.deltaY / m.d * base[3] / box[3], base[2], base[3]]);
+      return;
+    }
     stopCamera(); fitted = false;
     box[0] += e.deltaX / m.a;
     box[1] += e.deltaY / m.d;
@@ -4193,18 +4354,40 @@ $("projectSaveForm").onsubmit = async e => {
     status(err.message, true);
   } finally { btnEl.disabled = false; }
 };
+// Client-side cancellation discards the download; an already running local tool may finish.
+let pendingVerilogExport = null;
+function syncVerilogExportButton() {
+  $("exportV").disabled = !!pendingVerilogExport || !!s?.verdi_snapshot || liveKdbMode;
+}
+$("cancelVerilogExport").onclick = () => pendingVerilogExport?.abort();
 $("exportV").onclick = async () => {
+  if (pendingVerilogExport || liveKdbMode || s?.verdi_snapshot) return;
+  const ctl = pendingVerilogExport = new AbortController();
+  const file = (s?.top || mod) + ".v";
+  $("verilogExportProgress").hidden = false;
+  if (document.activeElement === $("exportV")) $("cancelVerilogExport").focus({ preventScroll: true });
+  syncVerilogExportButton();
   try {
-    const x = await api("verilog");
-    download((s?.top || mod) + ".v", x.verilog, "text/plain");
+    const x = await api("verilog", undefined, ctl.signal);
+    if (ctl.signal.aborted) return;
+    download(file, x.verilog, "text/plain");
     status(x.unresolved.length ? "导出完成；未解析：" + x.unresolved.join(", ") : x.external_cells.length ? "导出完成；仿真需另带单元模型：" + x.external_cells.join(", ") : "已导出 Verilog", x.unresolved.length > 0, { tone: x.unresolved.length ? "warn" : "success" });
-  } catch (e) { status(e.message, true); }
+  } catch (e) {
+    if (!ctl.signal.aborted) status("Verilog 导出失败：" + e.message, true);
+  } finally {
+    if (ctl.signal.aborted) status("已取消等待，不会下载；后台导出可能仍在运行。");
+    const returnFocus = document.activeElement === $("cancelVerilogExport");
+    pendingVerilogExport = null;
+    syncVerilogExportButton();
+    $("verilogExportProgress").hidden = true;
+    if (returnFocus && !$("exportV").disabled) $("exportV").focus({ preventScroll: true });
+  }
 };
 $("exportSVG").onclick = () => {
   if (!s || (canArrangeOffline() && drag)) return;
   const pic = canvas.cloneNode(true);
   pic.style.removeProperty("background-color");
-  const imageBox = pictureWires.prepareExport(pic, bounds);
+  const imageBox = pictureWires.prepareExport(pic, currentVisualBounds());
   pic.setAttribute("viewBox", imageBox.join(" "));
   pic.setAttribute("width", Math.ceil(imageBox[2])); pic.setAttribute("height", Math.ceil(imageBox[3]));
   for (const g of pic.querySelectorAll("[data-grid],[data-grid-defs],[data-editor-only]")) g.remove();
@@ -4820,8 +5003,33 @@ $("liveFocusForm").onsubmit = async event => {
 };
 
 const liveDialog = $("liveKdbDialog");
-let livePickerSeq = 0;
-liveDialog.addEventListener("close", () => { liveFocusOpening = false; ++livePickerSeq; updateLiveFocusControls(); });
+let livePickerSeq = 0, pickerOpenSeq = 0, pickerBusy = false, pickerCanSubmit = false;
+function syncPickerButtons() {
+  $("openOfflineKdb").disabled = pickerBusy;
+  $("submitLiveKdb").disabled = pickerBusy || !pickerCanSubmit;
+}
+liveDialog.addEventListener("close", () => {
+  // A close event from the previous presentation can queue behind a reopen.
+  if (liveDialog.open) return;
+  ++livePickerSeq; ++pickerOpenSeq; pickerBusy = false; liveFocusOpening = false;
+  syncPickerButtons(); updateLiveFocusControls(); syncOfflineArrange();
+});
+// Replacement opens supersede navigation, not the currently displayed project.
+// Stop the pending indicator now: an invalid/canceled replacement must allow
+// that very same child to be requested again. No geometry/cache reset here.
+function startPickerOpen() {
+  const stamp = ++pickerOpenSeq, picker = livePickerSeq;
+  if (livePending) {
+    ++liveSeq; livePending = ""; drawLiveTree(); syncOfflineArrange(); pictureWires.sync();
+    if (liveActive) status(liveLabel() + " · " + liveActive);
+  }
+  pickerBusy = true; liveFocusOpening = true; clearLiveFocus(); updateLiveFocusControls();
+  syncPickerButtons(); liveError();
+  return () => stamp === pickerOpenSeq && picker === livePickerSeq && liveDialog.open;
+}
+function finishPickerOpen() {
+  pickerBusy = false; liveFocusOpening = false; syncPickerButtons(); updateLiveFocusControls(); syncOfflineArrange();
+}
 function liveError(message = "") { $("liveKdbError").textContent = message; $("liveKdbError").hidden = !message; }
 
 function drawLiveTree(focusPath, focusKind) {
@@ -4878,11 +5086,131 @@ function drawLiveTree(focusPath, focusKind) {
 const liveFallbackReasons = { child_limit: "实例数超过单层绘制上限", pin_limit: "引脚数超过单层绘制上限", bit_limit: "总线位元数量超过单层绘制上限", metadata_limit: "元数据超过读取预算", byte_limit: "原始数据超过读取大小上限", view_byte_limit: "生成的视图超过大小上限" };
 const livePrimitiveNames = { npiNlMuxCell: "多路选择器 (MUX)", npiNlFlipFlopCell: "触发器 (FF)", npiNlLatchCell: "锁存器", npiNlAdderCell: "加法器", npiNlMinusCell: "减法器", npiNlSubCell: "减法器", npiNlMulCell: "乘法器", npiNlSraCell: "算术右移", npiNlSlaCell: "算术左移", npiNlAndCell: "与逻辑", npiNlLogOrCell: "逻辑或", npiNlEqCompCell: "等于比较", npiNlGreateCompCell: "大于比较", npiNlLessCompCell: "小于比较", npiNlUnsignedCell: "无符号转换", npiNlAssignCell: "赋值" };
 const liveGeometryBySession = new WeakMap();
+// Only explicitly edited layers survive the renderer LRU. Format excludes
+// transient routes/objects, undo stacks, and actual electrical connectivity.
+const offlineDrawingStates = new WeakMap();
+let offlineDrawingReading = false;
+const OFFLINE_DRAWING_MAX_BYTES = 16 * 1024 * 1024;
+function offlineDrawingReady() {
+  return !!(liveKdbMode && liveContext?.offline && liveContext.fingerprint && !livePending && !pickerBusy && !drag && !offlineDrawingReading);
+}
+function saveEditedDrawingLayer(freezeRoutes=false) {
+  if (!liveContext?.offline || !liveGeometry || !liveActive) return;
+  let states=offlineDrawingStates.get(liveContext);
+  if (!states) offlineDrawingStates.set(liveContext,states=new Map());
+  // A move can preserve route bends using replay data, not wireLayout. Keep
+  // that display-only result, without duplicating it for figure-only edits.
+  const cached=freezeRoutes ? replayedOfflineRoutes() : null;
+  states.set(liveActive,cached ? {...liveGeometry,wireLayout:cached} : liveGeometry);
+}
+function drawingWireState(visual) {
+  const out={};
+  for (const k of ["reroute","clearRoutes","routes","junctions","figures","wireLayout"]) {
+    if (visual[k] != null) out[k]=visual[k];
+  }
+  for (const k of ["cells","ports"]) if (visual[k]) out[k]=[...visual[k]];
+  return out;
+}
+function restoreDrawingState(geometry) {
+  const state={reroute:false,...geometry};
+  for (const k of ["cells","ports"]) if (state[k]) state[k]=new Map(state[k]);
+  return state;
+}
+$("offlineSaveDrawing").onclick=() => {
+  if (!offlineDrawingReady()) return;
+  try {
+    const scopes=Object.create(null);
+    for (const [key,visual] of offlineDrawingStates.get(liveContext) ?? []) scopes[key]={geometry:drawingWireState(visual)};
+    for (const [key,picture] of pictureWires.exportDrawing(liveContext)) (scopes[key] ??= {}).picture=picture;
+    const text=encodeDrawing(liveContext.fingerprint, scopes, bookmarks.exportDrawing());
+    if (new Blob([text]).size > OFFLINE_DRAWING_MAX_BYTES) throw Error("图稿超过 16 MiB，未导出。");
+    download("Digital-Canvas.canvas-drawing.json",text,"application/json");
+    status("图稿已保存 · 不包含 RTL 或 KDB 文件");
+  } catch (error) { status("无法保存图稿：" + error.message,true); }
+};
+$("offlineLoadDrawing").onclick=() => {
+  if (!offlineDrawingReady()) return;
+  const input=$("offlineDrawingFile"); input.value=""; input.click();
+};
+$("offlineDrawingFile").onchange=async () => {
+  const file=$("offlineDrawingFile").files[0], context=liveContext, scopeAtStart=liveActive;
+  if (!file || !offlineDrawingReady()) return;
+  offlineDrawingReading=true; syncOfflineArrange();
+  try {
+    if (!file.size || file.size>OFFLINE_DRAWING_MAX_BYTES) throw Error("图稿为空或超过 16 MiB。");
+    const text=await file.text();
+    if (context!==liveContext || scopeAtStart!==liveActive || livePending || pickerBusy || drag)
+      throw Error("快照或层级已切换，请重新载入图稿。");
+    const incoming=decodeDrawing(text,context.fingerprint);
+    const scopes=Object.entries(incoming.scopes);
+    if (scopes.some(([key])=>!context.drawingScopes.has(key)) ||
+        incoming.bookmarks.some(mark=>!context.drawingScopes.has(mark.scope)))
+      throw Error("图稿引用了此快照中不存在的层级。");
+    const states=new Map(), picture=[];
+    for (const [key,row] of scopes) {
+      if (row.geometry) states.set(key,restoreDrawingState(row.geometry));
+      if (row.picture) picture.push([key,row.picture]);
+    }
+    if ((offlineDrawingStates.get(context)?.size || pictureWires.exportDrawing(context).length || bookmarks.exportDrawing().length) &&
+        !window.confirm("载入图稿会替换当前快照会话的整理、标注和书签，不会改动原始快照。继续吗？")) return;
+    cancelOfflineDrag(); cancelRouteDrag(); setMode("pointer");
+    offlineDrawingStates.set(context,states);
+    liveGeometryBySession.delete(context); offlineFigureDrafts.delete(context); offlinePaintRoutes.clear();
+    pictureWires.importDrawing(context,picture); bookmarks.importDrawing(incoming.bookmarks);
+    if (liveGeometryBase) {
+      liveGeometry=states.get(liveActive) ?? {reroute:false};
+      liveGeometryHistory={past:[],future:[]};
+      selectedFigure=""; paintLiveGeometry(); rememberLiveGeometry(); sketch(); inspector();
+    }
+    status("已载入图稿 · 原始 KDB 和网表未改动");
+  } catch (error) { status("未载入图稿：" + error.message,true); }
+  finally { offlineDrawingReading=false; syncOfflineArrange(); }
+};
+// Separate lightweight user-authored figures from the bounded view cache. An
+// evicted scope must not retain cell positions, routes, SVG nodes or scenes.
+const offlineFigureDrafts = new WeakMap();
+function shelveOfflineFigures(session, scope, entry) {
+  const current = entry.state.figures;
+  const compact = stack => {
+    let last=current;
+    const out=[];
+    for (let i=stack.length-1; i>=0; --i) {
+      const figures=stack[i].figures;
+      if (figures!==last) { out.push({reroute:false,figures}); last=figures; }
+    }
+    return out.reverse();
+  };
+  const past=compact(entry.history.past), future=compact(entry.history.future);
+  if (!current && !past.length && !future.length) return;
+  let drafts=offlineFigureDrafts.get(session);
+  if (!drafts) { drafts=new Map(); offlineFigureDrafts.set(session,drafts); }
+  drafts.set(scope,{state:{reroute:false,figures:current},history:{past,future}});
+}
 let liveGeometry = null, liveGeometryBase = null, liveGeometryHistory = null, offlineArrange = false;
 function canArrangeOffline() {
   return Boolean(liveKdbMode && liveContext?.offline && offlineArrange && liveGeometry && !livePending);
 }
+const bookmarks = mountViewBookmarks({
+  context: () => liveContext, scope: () => liveActive,
+  ready: () => !!(liveKdbMode && liveContext?.offline && !livePending && !pickerBusy && !drag),
+  hasDiagram: () => !!liveGeometry,
+  capture: () => {
+    if (wheelFrame) flushWheelView();
+    stopCamera();
+    return {x: box[0] + box[2]/2, y: box[1] + box[3]/2, scale: prevScale};
+  },
+  jump: mark => {
+    if (mark.scope !== liveActive) return loadLiveScope(mark.scope, true, null, mark);
+    if (!liveGeometry) return status("本层没有可恢复的电路图。", true);
+    fitted = false; centerView(mark.scale, mark.x, mark.y);
+  }
+});
 function syncOfflineArrange() {
+  bookmarks.sync();
+  for (const id of ["offlineSaveDrawing","offlineLoadDrawing"]) {
+    const el=$(id); el.hidden=!(liveKdbMode && liveContext?.offline && liveContext.fingerprint);
+    el.disabled=!offlineDrawingReady();
+  }
   const visible = Boolean(liveContext?.offline), button = $("offlineArrange");
   canvas.classList.toggle("offline-arrange", canArrangeOffline());
   button.hidden = !visible; button.disabled = !liveGeometry || !!livePending;
@@ -4906,7 +5234,11 @@ function rememberLiveGeometry() {
   if (!cache) { cache = new Map(); liveGeometryBySession.set(liveContext, cache); }
   cache.delete(liveActive); cache.set(liveActive, { state: liveGeometry, history: liveGeometryHistory });
   // Bound cached view state. Only the active session can access any entries.
-  if (cache.size > (liveContext.offline ? 64 : 16)) cache.delete(cache.keys().next().value);
+  if (cache.size > (liveContext.offline ? 64 : 16)) {
+    const oldest=cache.keys().next().value;
+    if (liveContext.offline) shelveOfflineFigures(liveContext,oldest,cache.get(oldest));
+    cache.delete(oldest);
+  }
 }
 function paintLiveGeometry() {
   if (!liveGeometry || !liveGeometryBase) return;
@@ -4921,8 +5253,11 @@ function paintLiveGeometry() {
 function restoreLiveGeometry(report) {
   const full = report.hierarchy_only !== true && s.cells.length <= 600;
   s.cells = s.cells.map(c => ({ ...c })); s.ports = s.ports.map(p => ({ ...p }));
-  const cached = liveGeometryBySession.get(liveContext)?.get(liveActive);
-  liveGeometry = full ? (cached?.state ?? { reroute: false }) : null;
+  const drafts=full && liveContext?.offline ? offlineFigureDrafts.get(liveContext) : null;
+  const cached = liveGeometryBySession.get(liveContext)?.get(liveActive) ?? drafts?.get(liveActive);
+  drafts?.delete(liveActive);
+  const authored=liveContext?.offline && offlineDrawingStates.get(liveContext)?.get(liveActive);
+  liveGeometry = full ? (liveGeometryBySession.get(liveContext)?.get(liveActive)?.state ?? authored ?? cached?.state ?? { reroute: false }) : null;
   liveGeometryHistory = full && liveContext?.offline ? (cached?.history ?? { past: [], future: [] }) : null;
   liveGeometryBase = full ? { figures: {...s.figures}, cells: new Map(s.cells.map(c => [c.name,c.xy])),
     ports: new Map(s.ports.map(p => [p.name,p.xy])), routes: s.wire_routes, junctions: s.wire_junctions } : null;
@@ -5127,6 +5462,7 @@ function patchOfflineMove(scene, move) {
     const R=Math.max(bounds[0]+bounds[2],x+w+56), B=Math.max(bounds[1]+bounds[3],y+h+56);
     const L=Math.min(bounds[0],x-56), H=Math.min(bounds[1],y-56);
     bounds=[L,H,R-L,B-H];
+    scene.visualBoundsDirty=true;
   }
   rebuildOverlay(); pictureWires.sync(); layoutSelectedWireEnds(); scheduleMinimapRender();
   return true;
@@ -5140,6 +5476,7 @@ function applyOfflineGeometry(next, message, retained = null) {
   h.past.push(liveGeometry); if (h.past.length > 20) h.past.shift(); h.future.length=0;
   liveGeometry=next; paintLiveGeometry(); rememberLiveGeometry(); syncOfflineArrange();
   if (!retained || !patchOfflineMove(sceneIndex,retained)) sketch();
+  saveEditedDrawingLayer(!!(retained || liveGeometry.cells || liveGeometry.ports || liveGeometry.reroute));
   inspector(); status(message);
 }
 function stepOfflineGeometry(redo) {
@@ -5148,6 +5485,7 @@ function stepOfflineGeometry(redo) {
   if (!from.length) return;
   to.push(liveGeometry); liveGeometry=from.pop();
   paintLiveGeometry(); rememberLiveGeometry(); syncOfflineArrange(); sketch(); inspector();
+  saveEditedDrawingLayer(!!(liveGeometry.cells || liveGeometry.ports));
   status((redo ? "已重做" : "已撤销") + "本层整理 · 只改显示");
 }
 function cancelOfflineDrag() {
@@ -5308,7 +5646,8 @@ $("offlineArrange").onclick = () => {
   cancelOfflineDrag();offlineArrange=!offlineArrange;
   syncOfflineArrange();
   if (mode!=="pointer" && offlineArrange) setMode("pointer");
-  else { rebuildOverlay(); refreshVisualStates(); pictureWires.sync(); }
+  else { rebuildOverlay(); refreshVisualStates(); }
+  pictureWires.sync();
   inspector(); status(offlineArrange ? "整理视图：拖动模块、端口、线段和 T 形接点；仅保留在当前打开的快照会话，SVG 可导出当前外观。" : "已关闭拖动；仍显示本次整理结果。");
 };
 $("offlineUndo").onclick = () => stepOfflineGeometry(false);
@@ -5454,7 +5793,7 @@ $("downloadKdbSnapshot").onclick = async () => {
   finally { snapshotDownloading = false; button.disabled = false; }
 };
 const liveLabel = () => (liveContext?.offline ? "离线 KDB 快照" : "Verdi KDB 实时");
-function showLiveScope(payload, expand = true, kind = null) {
+function showLiveScope(payload, expand = true, kind = null, mark = null) {
   if (!payload?.view || !Array.isArray(payload.entries)) throw Error("没有收到实时 KDB 作用域。");
   if (payload.entries.some(e => typeof e.scope !== "string" || typeof e.name !== "string")) throw Error("实时 KDB 层级格式不正确。");
   if(liveKdbMode){ figureTool = ""; canvas.dataset.figureTool = ""; $("figureTool").value = ""; }
@@ -5475,14 +5814,17 @@ function showLiveScope(payload, expand = true, kind = null) {
   const report = payload.report ?? {};
   restoreLiveGeometry(report);
   renderLiveFallback(report, s, payload.entries);
-  paintScopeData(true, report);
-  const camera=offlineCameras.get(liveContext)?.get(payload.scope);
-  if (camera && report.hierarchy_only!==true) { stopCamera(); box=camera.box.slice(); fitted=camera.fitted; setView(); }
+  let camera = report.hierarchy_only !== true && offlineCameras.get(liveContext)?.get(payload.scope);
+  if (mark && report.hierarchy_only !== true && canvas.clientWidth && canvas.clientHeight) {
+    const w = canvas.clientWidth/mark.scale, h = canvas.clientHeight/mark.scale;
+    camera = {box:[mark.x-w/2, mark.y-h/2, w, h], fitted:false};
+  }
+  paintScopeData(true, report, camera);
   if (report.hierarchy_only === true) $("empty").hidden = true;
   drawLiveTree(kind ? payload.scope : null, kind);
   status(liveLabel() + (report.hierarchy_only === true ? " · 当前层仅显示层级" : " · 当前层只读") + (payload.snapshot_omissions ? " · " + payload.snapshot_omissions + " 个实例未导出" : ""));
 }
-async function loadLiveScope(scope, expand = true, kind = null) {
+async function loadLiveScope(scope, expand = true, kind = null, mark = null) {
   const context = liveContext;
   if (!context || livePending === scope) return;
   if (scope === liveActive) {
@@ -5500,7 +5842,9 @@ async function loadLiveScope(scope, expand = true, kind = null) {
     if (generation !== liveSeq || context !== liveContext) return;
     if (data.session !== context.session || data.revision !== context.revision || data.root !== context.root || data.scope !== scope)
       throw Error("KDB 会话已变化，请重新打开 KDB。");
-    showLiveScope(data, expand, kind);
+    if (mark && (data.report?.hierarchy_only || !canvas.clientWidth || !canvas.clientHeight))
+      throw Error("目标实例当前没有可恢复的电路图。");
+    showLiveScope(data, expand, kind, mark);
   } catch (err) {
     if (generation !== liveSeq) return;
     livePending = ""; updateLiveFocusControls(); syncOfflineArrange(); drawLiveTree(kind ? scope : null, kind); status(err.message, true);
@@ -5509,7 +5853,7 @@ async function loadLiveScope(scope, expand = true, kind = null) {
 let openingOffline = false;
 async function showLiveKdbPicker() {
   const picker = ++livePickerSeq, button = $("submitLiveKdb");
-  button.disabled = true; liveError();
+  pickerCanSubmit = pickerBusy = false; syncPickerButtons(); liveError();
   $("liveKdbAvailability").textContent = "正在检查本地 Verdi 服务…";
   if (!liveDialog.open) liveDialog.showModal();
   try {
@@ -5520,40 +5864,44 @@ async function showLiveKdbPicker() {
     for (const key of ["liveKdbDir", "liveKdbRoot"]) { $(key).parentElement.hidden = openingOffline; $(key).required = !openingOffline; }
     button.textContent = openingOffline ? "打开快照" : "打开";
     if (openingOffline) {
-      document.title = "Digital Canvas 0.4.3 · 离线 KDB 快照";
-      document.querySelector(".live-only-brand small")?.replaceChildren("KDB SNAPSHOT · 0.4.3");
-      $("title").textContent = "离线 KDB 快照";
-      $("liveKdbAvailability").textContent = "从本地选定的 ZIP 读取层级；不使用 Verdi 或远程连接。";
-      button.disabled = false; return;
+      document.title = "Digital Canvas 0.4.5 · 离线 KDB 快照";
+      document.querySelector(".live-only-brand small")?.replaceChildren("KDB SNAPSHOT · 0.4.5");
+      if (!liveContext) $("title").textContent = "离线 KDB 快照";
+      if (!pickerBusy) $("liveKdbAvailability").textContent = "从本地选定的 ZIP 读取层级；不使用 Verdi 或远程连接。";
+      pickerCanSubmit = true; syncPickerButtons(); return;
     }
-    $("liveKdbAvailability").textContent = st.available ? "已连接本地实时服务，也可以打开本地快照。" : "本机无需 Verdi 即可打开本地快照。";
-    button.disabled = !st.available;
-  } catch (err) { if (picker === livePickerSeq && liveDialog.open) { $("liveKdbAvailability").textContent = "无法连接实时 KDB 服务。"; liveError(err.message); } }
+    if (!pickerBusy) $("liveKdbAvailability").textContent = st.available ? "已连接本地实时服务，也可以打开本地快照。" : "本机无需 Verdi 即可打开本地快照。";
+    pickerCanSubmit = Boolean(st.available); syncPickerButtons();
+  } catch (err) { if (picker === livePickerSeq && liveDialog.open && !pickerBusy) { $("liveKdbAvailability").textContent = "无法连接实时 KDB 服务。"; liveError(err.message); } }
 }
 function adoptLive(data) {
-  if (!data.session || typeof data.root !== "string" || data.scope !== data.root || !data.view || !Array.isArray(data.entries))
+  if (!data?.session || typeof data.root !== "string" || data.scope !== data.root || !data.view || !Array.isArray(data.entries) ||
+      data.entries.some(e => !e || typeof e.scope !== "string" || typeof e.name !== "string"))
     throw Error("KDB 服务没有返回有效的根实例。");
   cancelOfflineDrag();
+  ++liveSeq; livePending = "";
   offlineArrange = false; canvasClipboard=null;
   liveKnown.clear(); liveParent.clear(); liveExpanded.clear(); hiddenSignalsByModule.clear(); wireMarksByModule.clear();
   liveContext = { session: data.session, revision: data.revision, root: data.root, offline: data.offline === true, head: { scope: data.root, name: data.root, definition: data.view.module } };
+  if (liveContext.offline && /^[0-9a-f]{64}$/.test(data.snapshot_fingerprint ?? "") && Array.isArray(data.snapshot_scopes)) {
+    liveContext.fingerprint=data.snapshot_fingerprint;
+    liveContext.drawingScopes=new Set(data.snapshot_scopes);
+  }
   showLiveScope(data);
   $("changeLiveKdb").title = data.offline ? "打开实时 KDB 或更换离线快照" : "打开 KDB 或离线快照";
   $("changeLiveKdb").textContent = "打开 KDB / 快照…";
   $("liveTreeHelp").textContent = data.offline ? "选择实例，按 Enter／空格打开。每一层都只从本地 ZIP 读取。" : "选择实例，按 Enter／空格打开。方向键浏览；首次展开时读取直属层级。";
-  document.title = data.offline ? "Digital Canvas 0.4.3 · 离线 KDB 快照" : "Digital Canvas 0.4.3 · Verdi KDB 实时";
-  document.querySelector(".live-only-brand small")?.replaceChildren(data.offline ? "KDB SNAPSHOT · 0.4.3" : "KDB LIVE · 0.4.3");
+  document.title = data.offline ? "Digital Canvas 0.4.5 · 离线 KDB 快照" : "Digital Canvas 0.4.5 · Verdi KDB 实时";
+  document.querySelector(".live-only-brand small")?.replaceChildren(data.offline ? "KDB SNAPSHOT · 0.4.5" : "KDB LIVE · 0.4.5");
   liveDialog.close();
   $("hierarchy").querySelector(".hierarchy-label")?.focus();
 }
 $("openOfflineKdb").onclick = async () => {
-  const file = $("offlineKdbFile").files[0], button = $("openOfflineKdb"), liveButton = $("submitLiveKdb");
+  const file = $("offlineKdbFile").files[0];
+  if (pickerBusy) return;
   if (!file) { liveError("请先选择 .zip 快照文件。"); return; }
   if (file.size <= 0 || file.size > 128 * 1024 * 1024) { liveError("快照文件为空或超过 128 MiB。"); return; }
-  const generation = ++liveSeq, picker = livePickerSeq;
-  const current = () => generation === liveSeq && picker === livePickerSeq && liveDialog.open;
-  const previousLive = liveButton.disabled;
-  liveButton.disabled = button.disabled = true; liveError();
+  const current = startPickerOpen();
   $("liveKdbAvailability").textContent = "正在验证本地快照…";
   try {
     const r = await fetch("/api/verdi-live/offline-upload", { method: "POST", headers: { "Content-Type": "application/zip" }, body: file });
@@ -5562,7 +5910,7 @@ $("openOfflineKdb").onclick = async () => {
     if (!current()) return;
     adoptLive(data); $("offlineKdbFile").value = "";
   } catch (err) { if (current()) { liveError(err.message); $("liveKdbAvailability").textContent = "打开失败，可重新选择文件。"; } }
-  finally { button.disabled = false; liveButton.disabled = previousLive; }
+  finally { if (current()) finishPickerOpen(); }
 };
 $("changeLiveKdb").onclick = showLiveKdbPicker;
 $("cancelLiveKdb").onclick = () => liveDialog.close();
@@ -5570,22 +5918,21 @@ $("liveKdbForm").onsubmit = async e => {
   e.preventDefault();
   const button = $("submitLiveKdb"), dbdir = $("liveKdbDir").value.trim(), root = $("liveKdbRoot").value.trim();
   if (button.disabled || (!openingOffline && (!dbdir || !root))) return;
-  button.disabled = true; liveError(); status("正在打开只读 KDB…");
-  const generation = ++liveSeq, picker = livePickerSeq; livePending = ""; liveFocusOpening = true; clearLiveFocus(); updateLiveFocusControls();
-  const current = () => generation === liveSeq && picker === livePickerSeq && liveDialog.open;
+  const current = startPickerOpen();
+  $("liveKdbAvailability").textContent = "正在打开只读 KDB…";
   try {
     const data = await api("verdi-live/open", { dbdir, root });
     if (!current()) return;
     adoptLive(data);
-  } catch (err) { if (current()) { status(err.message, true); liveError(err.message); } }
-  finally { if (generation === liveSeq) { button.disabled = false; liveFocusOpening = false; updateLiveFocusControls(); } }
+  } catch (err) { if (current()) { liveError(err.message); $("liveKdbAvailability").textContent = "打开失败，可以重试。"; } }
+  finally { if (current()) finishPickerOpen(); }
 };
 
 // Bootstrap
 if (liveKdbMode) {
   document.body.classList.add("verdi-live");
-  document.title = "Digital Canvas 0.4.3 · Verdi KDB 实时";
-  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.4.3");
+  document.title = "Digital Canvas 0.4.5 · Verdi KDB 实时";
+  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.4.5");
   $("changeLiveKdb").hidden = $("liveTreeHelp").hidden = false;
   $("empty").hidden = true; $("title").textContent = "Verdi KDB 实时"; $("hierarchy").textContent = "尚未打开 KDB。";
   renderBreadcrumbs();
