@@ -1,4 +1,4 @@
-/* Digital Canvas 0.4.5 — Modern EDA Workbench Design System */
+/* Digital Canvas 0.4.6 — Modern EDA Workbench Design System */
 :root {
   color-scheme: dark;
   --base: #0b0d13;
@@ -583,6 +583,8 @@ main[data-view="split"] .split-divider { display: flex; }
 #canvas.pan, #canvas.pan * { cursor: grab !important; }
 #canvas.pan.panning, #canvas.pan.panning * { cursor: grabbing !important; }
 #canvas.wire-mode { cursor: crosshair; }
+/* Annotation shapes are presentation only while wiring, including their explicit SVG hit regions. */
+#canvas.wire-mode [data-figure], #canvas.wire-mode [data-figure] * { pointer-events: none !important; }
 
 /* Floating Canvas Tool Dock — Precision Glass Instrument Bar */
 .canvas-dock {

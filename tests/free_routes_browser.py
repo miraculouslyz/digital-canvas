@@ -1,4 +1,5 @@
 """Free orthogonal drags in an isolated real browser. No existing project is opened."""
+import json
 from fixed_routes_browser import (BRANCH, NEAR, MANUAL, sample, snapshot, screen,
                                   run, expect, vertical, points)
 
@@ -56,8 +57,12 @@ def exercise(page, mode, project):
         if mode=="rtl":
             saved=project()
             assert saved["design"]==base
-            assert saved["wire_tracks"]["top"][key]["free"] is True
-            assert set(saved["wire_tracks"]["top"])=={MANUAL,key}
+            if key==BRANCH:
+                assert saved["wire_junctions"]["top"][key]["trunk"]==json.loads(TRUNK)
+                assert set(saved["wire_tracks"]["top"])=={MANUAL}
+            else:
+                assert saved["wire_tracks"]["top"][key]["free"] is True
+                assert set(saved["wire_tracks"]["top"])=={MANUAL,key}
         return changed,marks
 
     def verify(changed):

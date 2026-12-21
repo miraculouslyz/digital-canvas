@@ -140,11 +140,11 @@ def exercise(page, mode, project):
                 page.wait_for_function("""([key,old])=>[...document.querySelectorAll('[data-route]')]
                     .some(e=>e.dataset.route===key && e.getAttribute('d')!==old)""", arg=[BRANCH, before[BRANCH]])
                 expect(page.locator("#status")).to_contain_text("已保存")
-            expect(page.locator("#selection")).to_contain_text("手动走线")
+            expect(page.locator("#selection")).to_contain_text("手动 T 形分支" if mode=="rtl" else "手动走线")
             after = routes(page)
             assert after[BRANCH] != before[BRANCH]
             assert {k: v for k, v in after.items() if k != BRANCH} == {k: v for k, v in before.items() if k != BRANCH}
-            assert points(after[BRANCH])[0] == (154.325, 80)
+            assert points(after[BRANCH])[0] == ((vertical(after[BRANCH]),80) if mode=="rtl" else (154.325, 80))
             assert points(after[BRANCH])[-1] == (469.75, 490)
             expect(page.locator("[data-wire-junction]")).to_have_count(2)
 
@@ -166,7 +166,7 @@ def exercise(page, mode, project):
     print(mode, "x coordinates", x, vertical(sticky[BRANCH]), vertical(moved[BRANCH]))
     if mode == "rtl":
         saved = project()
-        assert saved["revision"] == 2 and list(saved["wire_tracks"]["top"]) == [BRANCH]
+        assert saved["revision"] == 2 and list(saved["wire_junctions"]["top"]) == [BRANCH]
         assert saved["design"] == circuit()["design"]
         page.keyboard.press("Control+z")
         expect(page.locator("#status")).to_contain_text("已撤销")

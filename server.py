@@ -1,4 +1,7 @@
-import argparse, copy, json, os, shutil, tempfile, threading
+import argparse, copy, json, os, re, shutil, tempfile, threading
+from contextlib import contextmanager
+from time import monotonic
+from uuid import uuid4
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -16,9 +19,10 @@ def atomic(path,data):
     finally:
         if os.path.exists(f.name):os.unlink(f.name)
 
-def app(path, port, offline_kdb=None):
+def _project_handler(path, port, offline_kdb=None):
     lock=threading.RLock()
     p=json.loads(path.read_text(encoding="utf-8")) if path.exists() else e.blank()
+    clipboard={}  # Single ephemeral fragment; never persist or include in exports.
     history=[]
     redo_history=[]
     kdb_exporting=threading.BoundedSemaphore(1)
@@ -41,6 +45,7 @@ def app(path, port, offline_kdb=None):
             self.send_header("Content-Security-Policy",f"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors {frame_policy}; object-src 'none'; base-uri 'none'")
             self.end_headers();self.wfile.write(data)
         def local(self):
+            port = self.server.server_port
             host=self.headers.get("Host")
             if host not in (f"127.0.0.1:{port}",f"localhost:{port}"):
                 self.send({"error":"Invalid host"},403);return False
@@ -70,7 +75,7 @@ def app(path, port, offline_kdb=None):
                     if u.path=="/api/project-export":
                         return self.send(e.project_download(p,a.get("include_source")==["1"]))
                     if u.path=="/api/source":return self.send(e.get_source(p,a.get("module",[p["top"]])[0]))
-                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.4.5"})
+                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.4.6"})
                     if u.path=="/api/view":
                         try:
                             return self.send(e.view(p,a.get("module",[p["top"]])[0],a.get("focus",[""])[0],full=a.get("full")==["1"]))
@@ -171,6 +176,9 @@ def app(path, port, offline_kdb=None):
                         # Importing or replacing the whole project starts a fresh history.
                         history.clear()
                         redo_history.clear()
+                    if self.path in ("/api/undo","/api/redo") or (self.path=="/api/ops" and any(o.get("op")=="rename_module" for o in b["ops"])):
+                        # Captured instance types cannot safely survive a definition rename or history reversal.
+                        clipboard.clear()
                     p=q;state_size=len(encoded)
                 with lock:
                     if b.get("revision")!=p["revision"]:return self.send({"error":"项目已更新，请刷新画布后重试"},409)
@@ -182,6 +190,17 @@ def app(path, port, offline_kdb=None):
                         if not redo_history:return self.send({"revision":p["revision"],"top":p["top"],"redone":False,"can_undo":bool(history),"can_redo":False})
                         commit(copy.deepcopy(redo_history[-1][0]))
                         return self.send({"revision":p["revision"],"top":p["top"],"redone":True,"can_undo":bool(history),"can_redo":bool(redo_history)})
+                    if self.path=="/api/copy-cells":
+                        from uuid import uuid4
+                        clip=e.clip_cells(p,b["module"],b["cells"])
+                        key=uuid4().hex;clipboard.clear();clipboard[key]=(b["module"],clip)
+                        return self.send({"token":key})
+                    if self.path in ("/api/new","/api/project","/api/import","/api/example","/api/verdi-kdb","/api/verdi-snapshot"):
+                        clipboard.clear()
+                    captured=None
+                    if self.path=="/api/ops" and len(b["ops"])==1 and b["ops"][0]["op"]=="paste_cells":
+                        captured=clipboard.get(b["ops"][0].get("token"))
+                        if not captured or captured[0]!=b["module"]:raise ValueError("剪贴板已失效，请在本模块重新复制")
                     snap=copy.deepcopy(p) if self.path in reversible else None
                 result={}
                 if self.path=="/api/import":q=e.import_hdl(b["sources"],b.get("libs",[]),b.get("top",""),b.get("source_names"),b.get("lib_info"))
@@ -231,7 +250,7 @@ def app(path, port, offline_kdb=None):
                             if not m or not e.is_standard_cell(q,m) or not isinstance(group,str) or len(group)>100:raise ValueError("Invalid Liberty group")
                             q.setdefault("cell_groups",{})[t]=group
                     else:q=e.import_json(raw,b.get("top",""))
-                elif self.path=="/api/ops":q=e.apply(snap,b["module"],b["ops"])
+                elif self.path=="/api/ops":q=(e.paste_cells(snap,b["module"],captured[1],b["ops"][0]["targets"]) if captured else e.apply(snap,b["module"],b["ops"]))
                 else:return self.send({"error":"Not found"},404)
                 with lock:
                     # A second request may have committed while this one was
@@ -242,15 +261,82 @@ def app(path, port, offline_kdb=None):
                     commit(q);self.send({"revision":q["revision"],"top":q["top"],"can_undo":bool(history),"can_redo":bool(redo_history),**result})
             except e.ImportDiagnostic as ex:self.send({"error":str(ex),"details":ex.details,"locations":ex.locations},400)
             except (ValueError,TypeError,KeyError,OSError,AttributeError) as ex:self.send({"error":str(ex)},400)
+    def close():
+        uploaded_snapshots.close()
+        if getattr(live,"offline",False):
+            live.z.close()
+    return Handler,close
+
+def app(path, port, offline_kdb=None):
+    # Each retained window owns a complete existing handler (model, revision,
+    # history, clipboard and KDB state); share only static assets and preferences.
+    primary,close_primary=_project_handler(path,port,offline_kdb)
+    folder=path.parent/(path.name+".windows")
+    slots={}
+    gate=threading.RLock()
+    class MissingWindow(ValueError): pass
+    @contextmanager
+    def session(key):
+        if not re.fullmatch(r"[0-9a-f]{32}",key):
+            raise MissingWindow("无效的工程窗口地址。")
+        with gate:
+            row=slots.get(key)
+            if row is None:
+                f=folder/(key+".canvas.json")
+                if folder.is_symlink() or not f.is_file() or f.is_symlink():
+                    raise MissingWindow("该窗口不存在。请新建工程窗口，再导入保存的工程。")
+                if len(slots)>=12:
+                    cold=[(v[3],k) for k,v in slots.items() if v[2]==0]
+                    if not cold:raise ValueError("多个工程请求正在执行，请稍后重试。")
+                    slots.pop(min(cold)[1])[1]()
+                handler,close=_project_handler(f,port,offline_kdb)
+                row=slots[key]=[handler,close,0,monotonic()]
+            row[2]+=1
+        try:yield row[0]
+        finally:
+            with gate:row[2]-=1;row[3]=monotonic()
+
+    class Router(primary):
+        def route(self,method):
+            if not self.local():return
+            if self.path=="/project-windows/new" and method=="do_POST":
+                # A deliberate same-origin form submit opens its browsing context
+                # synchronously, without popup permissions or a second TCP port.
+                if self.headers.get("Origin")!="http://"+self.headers["Host"]:
+                    return self.send({"error":"需要从当前 Digital Canvas 页面打开窗口。"},403)
+                if self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length","0")!="0":
+                    return self.send({"error":"Unexpected form body"},400)
+                try:
+                    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+                    if folder.is_symlink():raise OSError("窗口目录不能是符号链接")
+                    key=uuid4().hex
+                    atomic(folder/(key+".canvas.json"),json.dumps(e.blank()).encode())
+                except OSError as ex:return self.send({"error":"无法建立窗口工程："+str(ex)},500)
+                self.send_response(303)
+                self.send_header("Location","/?project-window="+key)
+                self.send_header("Cache-Control","no-store")
+                self.send_header("Content-Length","0");self.end_headers();return
+            if not self.path.startswith("/w/"):
+                return getattr(primary,method)(self)
+            match=re.fullmatch(r"/w/([0-9a-f]{32})(/api/[^#]*)",self.path)
+            if not match:return self.send({"error":"无效的工程窗口地址。"},400)
+            try:
+                with session(match[1]) as handler:
+                    self.path=match[2]
+                    return getattr(handler,method)(self)
+            except MissingWindow as ex:return self.send({"error":str(ex)},404)
+            except (ValueError,OSError) as ex:return self.send({"error":str(ex)},400)
+        def do_GET(self):return self.route("do_GET")
+        def do_POST(self):return self.route("do_POST")
+
     class CanvasServer(ThreadingHTTPServer):
         def server_close(self):
-            try:
-                super().server_close()
+            try:super().server_close()
             finally:
-                uploaded_snapshots.close()
-                if getattr(live,"offline",False):
-                    live.z.close()
-    return CanvasServer(("127.0.0.1",port),Handler)
+                close_primary()
+                with gate:
+                    for row in slots.values():row[1]()
+    return CanvasServer(("127.0.0.1",port),Router)
 
 if __name__=="__main__":
     ap=argparse.ArgumentParser()
@@ -258,6 +344,6 @@ if __name__=="__main__":
     ap.add_argument("--project",type=Path,default=Path("projects/current.canvas.json"))
     ap.add_argument("--offline-kdb",type=Path,help="open this portable KDB snapshot in the Verdi tab")
     ns=ap.parse_args()
-    print(f"Digital Canvas 0.4.5 · http://127.0.0.1:{ns.port}",flush=True)
+    print(f"Digital Canvas 0.4.6 · http://127.0.0.1:{ns.port}",flush=True)
     with app(ns.project.resolve(),ns.port,ns.offline_kdb) as httpd:
         httpd.serve_forever()

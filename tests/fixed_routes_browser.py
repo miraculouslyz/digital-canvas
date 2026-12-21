@@ -1,4 +1,5 @@
 """Real pointer gestures against synthetic RTL, a generated ZIP and a mock live service."""
+import json
 from playwright.sync_api import expect
 from route_drag_browser import BRANCH, circuit, engine, handle_box, points, routes, run, screen, vertical
 
@@ -80,7 +81,7 @@ def check(page, mode, project):
     # Shared-trunk drag is covered by follow_trunk_browser.py.
     mouse.click(*start)
     drag(start,screen(page,365,257),True)
-    expect(page.locator("#selection .wire-inspector-types")).to_contain_text("手动走线")
+    expect(page.locator("#selection .wire-inspector-types")).to_contain_text("手动 T 形分支" if mode=="rtl" else "手动走线")
     first = state(BRANCH,365)
     assert first[0][BRANCH] != before[0][BRANCH]
     if mode == "rtl":
@@ -130,11 +131,12 @@ def check(page, mode, project):
     expect(page.locator('[data-route-handle][data-route-axis="0"]').first).to_be_visible()
     # No reselection. The same branch must be draggable immediately.
     drag(screen(page,vertical(second[0][target]),257),screen(page,390,257),True)
-    expect(page.locator("#selection .wire-inspector-types")).to_contain_text("手动走线")
+    expect(page.locator("#selection .wire-inspector-types")).to_contain_text("手动 T 形分支" if mode=="rtl" else "手动走线")
     if mode == "rtl":
         expect(page.locator("#status")).to_contain_text("已保存")
         assert project()["revision"] == 3 and project()["design"] == expected
-        assert set(project()["wire_tracks"]["top"]) == {MANUAL,ALT}
+        assert set(project()["wire_tracks"]["top"]) == {MANUAL}
+        assert project()["wire_junctions"]["top"][ALT]["trunk"]==json.loads(BRANCH.replace('"branch"','"trunk"'))
     third = state(target,390)
     if mode == "rtl":
         page.reload()

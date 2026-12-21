@@ -29,7 +29,9 @@ function layout(x,base=false){
  if(x.taps)check(x.path && x.taps.every(i=>i<x.path.length));
 }
 function color(c){check(typeof c==="string"&&/^#[0-9a-f]{6}$/i.test(c));}
-function figure(f){shape(f,{kind:x=>one(x,"line","rect","ellipse","text"),x:num,y:num,width:num,height:num,stroke:x=>range(x,0.5,12),style:x=>one(x,"solid","dash","dot"),text:x=>check(typeof x==="string"&&x.length<=1000),color},["kind","x","y","width","height"]);}
+function figure(f){
+ const typography=f?.kind==="text"?{fontSize:x=>range(x,6,144),showFrame:bool}:{};
+ shape(f,{...typography,kind:x=>one(x,"line","rect","ellipse","text"),x:num,y:num,width:num,height:num,stroke:x=>range(x,0.5,12),style:x=>one(x,"solid","dash","dot"),text:x=>check(typeof x==="string"&&x.length<=1000),color},["kind","x","y","width","height"]);}
 function geometry(g){shape(g,{cells:pairs,ports:pairs,reroute:bool,clearRoutes:bool,figures:x=>dict(x,10000,figure),wireLayout:x=>dict(x,50000,y=>layout(y)),routes:x=>dict(x,50000,nullable(bend)),junctions:x=>dict(x,50000,nullable(y=>shape(y,{trunk:edge,anchor:pos},["trunk","anchor"])))});}
 function ref(r){shape(r,{kind:x=>one(x,"pin","wire"),key,t:x=>range(x,0,1)},["kind","key"]);check((r.kind==="wire")===own(r,"t"));}
 function picture(p){shape(p,{routes:xs=>arr(xs,512,r=>shape(r,{a:ref,b:ref,bends:x=>arr(x,54,pos),style:s=>shape(s,{color,width:x=>range(x,.5,12),pattern:x=>one(x,"solid","dash")},["color","width","pattern"])},["a","b","bends"])),hidden:xs=>arr(xs,512,key)},["routes","hidden"]);}

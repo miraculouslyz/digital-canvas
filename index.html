@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Digital Canvas 0.4.5 · Logic Workbench</title>
-  <link rel="stylesheet" href="/style.css?v=0.4.5">
+  <title>Digital Canvas 0.4.6 · Logic Workbench</title>
+  <link rel="stylesheet" href="/style.css?v=0.4.6">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
 </head>
 <body>
@@ -12,13 +12,14 @@
   <div class="win-brand">
     <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
     <strong>Digital Canvas</strong>
-    <span class="ver-pill">0.4.5</span>
+    <span class="ver-pill">0.4.6</span>
   </div>
   <div role="tablist" aria-label="Digital Canvas 工作区">
     <button id="editorWorkspaceTab" role="tab" aria-selected="true" aria-controls="editorWorkspace">编辑工程</button>
     <button id="verdiWorkspaceTab" role="tab" aria-selected="false" aria-controls="verdiWorkspace" tabindex="-1">Verdi 浏览 <small>只读</small></button>
   </div>
   <div class="win-meta">
+    <form action="/project-windows/new" method="post" target="_blank" rel="noopener"><button type="submit" id="newProjectWindow" title="打开独立空白窗口；在新窗口内导入另一个工程，不覆盖本窗口">新工程窗口</button></form>
     <button id="openCommandPalette" type="button" class="cmd-trigger" data-icon="search" title="全局命令与符号搜索 (Ctrl+K)">
       <span>搜索实例、网络或命令…</span>
       <kbd>Ctrl K</kbd>
@@ -33,7 +34,7 @@
     <button class="icon-only panel-toggle" id="openPalette" data-icon="leftPanel" aria-label="打开左侧面板" title="打开左侧面板" aria-controls="palette"></button>
     <div class="brand live-only-brand">
       <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
-      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.4.5</small></div>
+      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.4.6</small></div>
     </div>
     <button id="upScope" type="button" class="icon-only" data-icon="arrowUp" title="返回上一级模块 (Ctrl+E / Backspace)" aria-label="返回上一级模块" disabled></button>
     <div class="view-heading">
@@ -98,6 +99,7 @@
         <div class="hier-top-section" id="hierTopSection">
           <div class="pane-header">
             <h2 data-icon="tree">工程层级</h2>
+            <button id="renameModuleDef" type="button" hidden title="重命名当前层的模块定义，保留所有实例名">改模块名</button>
             <button id="scopeBookmarks" type="button" hidden aria-haspopup="dialog" title="记录或恢复当前实例的视角">视角书签</button>
           </div>
           <div class="pane-search" data-icon="search">
@@ -570,13 +572,21 @@
     </section>
     <fieldset class="stroke-settings" aria-describedby="strokeHelp">
     <legend>线条粗细</legend>
-    <p id="strokeHelp">画布和 SVG 导出即时更新。总线和选中的连线仍会更粗。仅保存到当前浏览器，不改变工程或 Verilog。</p>
+    <p id="strokeHelp">画布和 SVG 导出即时更新。默认总线较粗；统一样式时普通连线同宽，选中、标记和搜索仍可区分。仅保存到当前浏览器，不改变工程或 Verilog。</p>
     <div class="stroke-fields">
       <label for="strokeGate">通用门和触发器<input id="strokeGate" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
       <label for="strokeStandard">导入 / 自建标准单元<input id="strokeStandard" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
       <label for="strokeModule">子模块实例<input id="strokeModule" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
       <label for="strokeWire">电气连线<input id="strokeWire" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
     </div>
+    <label>普通电气连线颜色 <input type="color" id="uniformWireColor"></label>
+    <label for="wireOpacityPercent">普通电气连线不透明度（%）</label>
+    <input id="wireOpacityPercent" type="number" min="10" max="100" step="1" inputmode="numeric" placeholder="自动" aria-describedby="wireOpacityHelp">
+    <small id="wireOpacityHelp">留空沿用原样式；100% 为不透明。只影响普通连线，搜索和高亮保留。</small>
+    <button id="resetWireOpacity" type="button">恢复自动不透明度</button>
+    <button id="applyUniformWires" type="button">统一全部连线（含新线）</button>
+    <button id="resetUniformWires" type="button">跟随主题和位宽</button>
+    <small id="uniformWireActive" role="status"></small>
     <button id="resetStrokeWidths" type="button">恢复默认粗细</button>
     </fieldset>
   </div>
@@ -656,6 +666,7 @@
     <option value="input">输入（input）</option>
     <option value="output">输出（output）</option>
     <option value="inout">双向（inout）</option>
+    <option value="tag">网络标签（TAG）</option><option value="const0">逻辑 0（全零）</option><option value="const1">逻辑 1（全一）</option>
   </select>
   <label for="createPortWidth">位宽</label>
   <input id="createPortWidth" type="number" value="1" min="1" max="4096" step="1" required>
@@ -676,7 +687,7 @@
 </form></dialog>
 
 <dialog id="shortcutDialog" class="shortcut-dialog" aria-labelledby="shortcutTitle">
-  <h2 id="shortcutTitle">键盘快捷键 · 0.4.5</h2>
+  <h2 id="shortcutTitle">键盘快捷键 · 0.4.6</h2>
   <p>点击「修改」并按下新组合。设置保存在当前浏览器，不会写进工程。Esc 固定用于取消，不能改绑；按住 <kbd>Space</kbd> 或鼠标中键可随时拖动画布平移。</p>
   <p id="shortcutNotice" role="status" aria-live="polite"></p>
   <ul id="shortcutList" aria-label="当前绑定与默认键"></ul>
@@ -687,5 +698,5 @@
 </dialog>
 </div>
 <div id="verdiWorkspace" role="tabpanel" aria-labelledby="verdiWorkspaceTab" hidden></div>
-<script type="module" src="/app.js?v=0.4.5"></script>
+<script type="module" src="/app.js?v=0.4.6"></script>
 </body></html>

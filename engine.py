@@ -106,6 +106,8 @@ LIB_GROUP=re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/|(?<![\w$])(?P<key>li
 # Save a version-1 canvas without its source-view records. Limit the result to
 # the fields that the project loader and Yosys graph understand. Keep the full
 # graph: this is a source-free copy, NOT a design de-identification tool.
+import sys, net_markers
+
 def project_download(p,include_source=False):
     if include_source:return p
     def pick(obj,keys):return {key:val for key,val in obj.items() if key in keys}
@@ -129,7 +131,7 @@ def project_download(p,include_source=False):
                 out[field]={n:graph_record(item,keys) for n,item in mod[field].items()}
         mods[name]=out
     result=pick(p,{"version","top","revision","positions","port_positions","cell_geometry",
-                       "wire_routes","wire_tracks","wire_junctions","wire_layout","symbols","figures","cell_groups"})
+                       "wire_routes","wire_tracks","wire_junctions","wire_layout","open_wires","symbols","figures","cell_groups","net_markers"})
     result["design"]={"modules":mods}
     if "verdi_connectivity_pilot" in p:
         # Preserve read-only semantics and hierarchical instance paths. The
@@ -490,7 +492,7 @@ def port_range(record, allow_default=True):
     return [lo,hi] if record.get("upto") else [hi,lo]
 
 def port_xy(xy):
-    if not isinstance(xy,list) or len(xy)!=2 or not all(type(v) in (float,int) and 0<=v<1000000 for v in xy):
+    if not isinstance(xy,list) or len(xy)!=2 or not all(type(v) in (float,int) and -100000<v<1000000 for v in xy):
         raise ValueError("Invalid port coordinates")
     return xy
 
@@ -530,7 +532,12 @@ def route_bend(value):
     return result
 
 def junction_edges(p,m):
-    return {route_key([a,b]):(a,b,w) for a,b,w in links(p,m)[0]}
+    edges=links(p,m)[0]
+    if p.get("net_markers"):
+        mod=next((n for n,v in p["design"]["modules"].items() if v is m),None)
+        if mod in p["net_markers"]:
+            _,edges,_=net_markers.render(sys.modules[__name__],p,m,mod,edges,[None]*len(edges),"")
+    return {route_key([a,b]):(a,b,w) for a,b,w in edges}
 
 def junction_value(valid,m,key,value):
     if not isinstance(value,dict):raise ValueError("分支接点无效")
@@ -540,7 +547,7 @@ def junction_value(valid,m,key,value):
         raise ValueError("请选择同一驱动的另一条同网导线")
     def bits(ep):
         t,n,k=ep
-        if t=="p":return m["ports"][n]["bits"]
+        if t=="p":return m["ports"].get(n,{}).get("bits",[])
         if t=="c":return m["cells"][n]["connections"][k]
         return []
     a,b,c=map(bits,(row[0],row[1],other[1]))
@@ -598,11 +605,38 @@ def annotation(value):
     text=value.get("text","")
     if not isinstance(text,str) or len(text)>1000:raise ValueError("文本最多 1000 字符")
     result=dict(kind=kind,x=x,y=y,width=w,height=h,stroke=stroke,style=style,text=text)
+    if kind=="text":
+        if "fontSize" in value:result["fontSize"]=visual_number(value["fontSize"],6,144)
+        if "showFrame" in value:
+            if type(value["showFrame"]) is not bool:raise ValueError("无效的文本边框选项")
+            result["showFrame"]=value["showFrame"]
+    if kind=="text" and "rotation" in value:
+        r=value["rotation"]
+        if type(r) is not int or r not in (0,90,180,270):raise ValueError("无效的文本角度")
+        if r:result["rotation"]=r
     if "color" in value:
         color=value["color"]
         if not isinstance(color,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",color):raise ValueError("无效的标注颜色")
         result["color"]=color
     return result
+
+def set_open_wire(p,mod,o):
+    """Display-only unfinished geometry. No access to the design/netlist."""
+    sid=name(o["id"])
+    if len(sid)>80:raise ValueError("悬空线 ID 太长")
+    stubs=p.setdefault("open_wires",{}).setdefault(mod,{})
+    value=o.get("value")
+    if value is None:
+        stubs.pop(sid,None);return
+    if not isinstance(value,dict) or len(stubs)>=2048 and sid not in stubs:raise ValueError("悬空线数量或格式无效")
+    end=value.get("endpoint")
+    if isinstance(end,list) and len(end)==2:route_key(end)
+    else:route_key([end,end])
+    path=value.get("path")
+    if not isinstance(path,list) or not 2<=len(path)<=256:raise ValueError("悬空线需要 2–256 个点")
+    pts=[visual_xy(q) for q in path]
+    if any(a[0]!=b[0] and a[1]!=b[1] for a,b in zip(pts,pts[1:])):raise ValueError("悬空线须正交")
+    stubs[sid]={"endpoint":end,"path":pts}
 
 def visual_op(p,mod,m,o):
     k=o["op"]
@@ -611,7 +645,10 @@ def visual_op(p,mod,m,o):
         w=visual_number(o["width"],48,3000);h=visual_number(o["height"],35,3000)
         lock=o.get("locked",False)
         if type(lock) is not bool:raise ValueError("比例锁定值无效")
-        p.setdefault("cell_geometry",{}).setdefault(mod,{})[o["cell"]]=dict(width=w,height=h,locked=lock)
+        bucket=p.setdefault("cell_geometry",{}).setdefault(mod,{})
+        turn=o.get("rotation",bucket.get(o["cell"],{}).get("rotation",0))
+        if type(turn) is not int or turn not in (0,90,180,270):raise ValueError("旋转角度必须为 90 度的整数倍")
+        bucket[o["cell"]]=dict(width=w,height=h,locked=lock,**({"rotation":turn} if turn else {}))
     elif k=="route_wire":
         key=route_key(o.get("edge"))
         old=p.setdefault("wire_routes",{}).setdefault(mod,{})
@@ -631,7 +668,7 @@ def visual_op(p,mod,m,o):
             p.setdefault("wire_junctions",{}).setdefault(mod,{})[key]=join
             old.pop(key,None);tracks.pop(key,None);return
         if o.get("bend") is None:old.pop(key,None);tracks.pop(key,None);joins.pop(key,None);return
-        if not any(route_key([a,b])==key for a,b,_ in links(p,m)[0]):raise ValueError("连线已不存在")
+        if key not in junction_edges(p,m):raise ValueError("连线已不存在")
         if len(old.keys()|tracks.keys())>=4096 and key not in old and key not in tracks:
             raise ValueError("手动走线最多 4096 条")
         path=route_bend(o["bend"])
@@ -657,13 +694,16 @@ def visual_op(p,mod,m,o):
         figures[n]=annotation(o["value"])
 
 def load_visuals(p,raw):
-    for field in ("cell_geometry","wire_routes","wire_tracks","wire_junctions","figures","wire_layout"):
+    net_markers.load(sys.modules[__name__],p,raw)
+    for field in ("cell_geometry","wire_routes","wire_tracks","wire_junctions","figures","wire_layout","open_wires"):
         data=raw.get(field,{})
         if not isinstance(data,dict):raise ValueError("画布数据无效")
         for mn,entries in data.items():
             m=module(p,mn)
             if not isinstance(entries,dict):raise ValueError("模块画布数据无效")
-            if field=="wire_layout":
+            if field=="open_wires":
+                for sid,value in entries.items():set_open_wire(p,mn,{"id":sid,"value":value})
+            elif field=="wire_layout":
                 p.setdefault(field,{})[mn]=checked_wire_layout(p,m,entries)
             elif field=="wire_junctions":
                 if len(entries)>4096:raise ValueError("分支接点最多 4096 条")
@@ -673,7 +713,7 @@ def load_visuals(p,raw):
                 if joins:p.setdefault(field,{})[mn]=joins
             elif field in ("wire_routes","wire_tracks"):
                 if len(entries)>4096:raise ValueError("手动走线最多 4096 条")
-                valid={route_key([a,b]) for a,b,_ in links(p,m)[0]} if entries else set()
+                valid=set(junction_edges(p,m)) if entries else set()
                 for key,bend in entries.items():
                     if key not in valid:raise ValueError("已保存连线端点不存在")
                     path=route_bend(bend)
@@ -709,8 +749,101 @@ def remove_port(p,mod,m,port):
     if not used and alias and alias["bits"]==v["bits"]:
         m["netnames"].pop(port,None)
 
+def clip_cells(p,mod,names):
+    """Bounded same-module clipboard; no external signal or route is copied."""
+    if p.get("verdi_connectivity_pilot"):raise ValueError("快照不能复制实例")
+    m=module(p,mod)
+    if not isinstance(names,list) or not 1<=len(names)<=200 or len(set(names))!=len(names):raise ValueError("请选择 1–200 个实例")
+    return [(n,copy.deepcopy(m["cells"][n]),copy.deepcopy(p.get("cell_geometry",{}).get(mod,{}).get(n))) for n in names]
+
+def paste_cells(p,mod,clip,targets):
+    if p.get("verdi_connectivity_pilot"):raise ValueError("快照不能粘贴实例")
+    m=module(p,mod)
+    if not isinstance(targets,list) or len(targets)!=len(clip):raise ValueError("粘贴目标不完整")
+    # A copied fragment owns new bits, never bits from its original instance.
+    # Shared inputs remain shared within the fragment only. A solitary external
+    # bit is disconnected; partly connected vectors retain bit ordering.
+    from collections import Counter
+    uses=Counter(b for _,c,_ in clip for bits in c["connections"].values() for b in set(bits) if type(b) is int)
+    nextbit=max(index_bits(m),1+max((b for v in m["ports"].values() for b in v["bits"] if type(b) is int),default=1)); mapped={}
+    for b in sorted(uses):
+        mapped[b]=nextbit;nextbit+=1
+    wires={}
+    for (_,original,geom),dest in zip(clip,targets):
+        n=name(dest["name"]);xy=[visual_number(dest[a]) for a in ("x","y")]
+        if n in m["cells"]:raise ValueError("粘贴目标实例名已存在")
+        c=copy.deepcopy(original)
+        for pin,bits in c["connections"].items():
+            if all(type(b) is int and uses[b]<2 for b in bits):c["connections"][pin]=[]
+            else:
+                v=[mapped[b] if type(b) is int else b for b in bits]
+                c["connections"][pin]=v
+                if v and all(type(b) is int for b in v) and tuple(v) not in wires:
+                    prefix=n[:140]+"_"+re.sub(r"[^a-zA-Z0-9_$]","_",pin)[:50]+"_net"
+                    alias=prefix;suffix=1
+                    while alias in m["netnames"] or alias in m["ports"] or alias in m["cells"]:
+                        suffix+=1;alias=f"{prefix}{suffix}"
+                    m["netnames"][alias]={"bits":v[:],"hide_name":0,"attributes":{}}
+                    wires[tuple(v)]=alias
+        c["hide_name"]=0
+        m["cells"][n]=c
+        p["positions"].setdefault(mod,{})[n]=xy
+        if geom:p.setdefault("cell_geometry",{}).setdefault(mod,{})[n]=copy.deepcopy(geom)
+    p.get("wire_layout",{}).pop(mod,None)
+    return p
+
+# Definitions own their drawings. Instance/pin/port/NET names and the captured
+# source text are not module identifiers and must never be search/replaced.
+_MODULE_TABLES = ("positions","port_positions","cell_geometry","wire_routes","wire_tracks",
+                  "wire_junctions","wire_layout","open_wires","net_markers","figures",
+                  "symbols","source_views","cell_groups")
+_HDL_RESERVED = frozenset("""
+accept_on alias always always_comb always_ff always_latch and assert assign assume automatic before begin
+bind bins binsof bit break buf bufif0 bufif1 byte case casex casez cell chandle checker class clocking
+cmos config const constraint context continue cover covergroup coverpoint cross deassign default
+defparam design disable dist do edge else end endcase endchecker endclass endclocking endconfig
+endfunction endgenerate endgroup endinterface endmodule endpackage endprimitive endprogram endproperty
+endsequence endspecify endtable endtask enum event eventually expect export extends extern final
+first_match for force foreach forever fork forkjoin function generate genvar global highz0 highz1 if
+iff ifnone ignore_bins illegal_bins implements implies import incdir include initial inout input inside
+instance int integer interconnect interface intersect join join_any join_none large let liblist library
+local localparam logic longint macromodule matches medium modport module nand negedge nettype new
+nexttime nmos nor noshowcancelled not notif0 notif1 null or output package packed parameter pmos posedge
+primitive priority program property protected pull0 pull1 pulldown pullup pulsestyle_ondetect
+pulsestyle_onevent pure rand randc randcase randsequence rcmos real realtime ref reg reject_on release
+repeat restrict return rnmos rpmos rtran rtranif0 rtranif1 s_always s_eventually s_nexttime s_until
+s_until_with scalared sequence shortint shortreal showcancelled signed small soft solve specify
+specparam static string strong strong0 strong1 struct super supply0 supply1 sync_accept_on sync_reject_on
+table tagged task this throughout time timeprecision timeunit tran tranif0 tranif1 tri tri0 tri1 triand
+trior trireg type typedef union unique unique0 unsigned until until_with untyped use uwire var vectored
+virtual void wait wait_order wand weak weak0 weak1 while wildcard wire with within wor xnor xor
+""".split())
+
+def rename_definition(p,old,new):
+    if p.get("verdi_connectivity_pilot"):raise ValueError("Verdi 快照不支持重命名模块定义")
+    module(p,old)  # excludes black-box/library cells
+    if old==new:return p
+    mods=p["design"]["modules"]
+    if (not isinstance(new,str) or len(new)>100 or not NAME.fullmatch(new) or
+        new in _HDL_RESERVED or new in {"__proto__","prototype","constructor"}):
+        raise ValueError("请输入有效的 Verilog 模块名，长度不超过 100，且不是保留字")
+    if new in mods or new in GATES or any(c["type"]==new for m in mods.values() for c in m["cells"].values()):
+        raise ValueError("名称已被模块、单元或外部实例类型占用")
+    p["design"]["modules"]={new if n==old else n:m for n,m in mods.items()}
+    if p["top"]==old:p["top"]=new
+    for m in mods.values():
+        for c in m["cells"].values():
+            if c["type"]==old:c["type"]=new
+    for key in _MODULE_TABLES:
+        bucket=p.get(key,{})
+        if old in bucket:bucket[new]=bucket.pop(old)
+    return p
+
 def apply(p,mod,ops):
     if not isinstance(ops,list) or not 1<=len(ops)<=250: raise ValueError("Supply 1–250 operations")
+    if any(o.get("op")=="rename_module" for o in ops):
+        if len(ops)!=1:raise ValueError("请单独提交重命名模块操作")
+        return rename_definition(p,mod,ops[0].get("name"))
     m=module(p,mod); pos=p["positions"].setdefault(mod,{})
     for o in ops:
         k=o["op"]
@@ -720,6 +853,8 @@ def apply(p,mod,ops):
             n=name(o["name"])
             if n in p["design"]["modules"] or n in GATES: raise ValueError("Module already exists")
             p["design"]["modules"][n]=pad()
+        elif k in ("add_net_marker","bind_net_marker"):
+            net_markers.operation(sys.modules[__name__],p,m,mod,o)
         elif k in ("port","net"):
             n=name(o["name"]); w=o.get("width",1)
             if type(w) is not int or not 1<=w<=4096: raise ValueError("Width must be 1–4096")
@@ -733,6 +868,8 @@ def apply(p,mod,ops):
             add_standard_cell(p,o["name"],o.get("ports"))
         elif k=="remove_standard_cell":
             remove_standard_cell(p,o["type"])
+        elif k=="open_wire":
+            set_open_wire(p,mod,o)
         elif k in ("resize_cell","route_wire","annotation"):
             visual_op(p,mod,m,o)
         elif k=="rename_cell":
@@ -741,6 +878,9 @@ def apply(p,mod,ops):
             if old==new:continue
             if new in m["cells"]:raise ValueError("实例名已存在")
             m["cells"]={new if label==old else label: c for label,c in m["cells"].items()}
+            for mr in p.get("net_markers",{}).get(mod,{}).values():
+                for ep in mr["ends"]:
+                    if ep[0]=="c" and ep[1]==old:ep[1]=new
             for positions in (pos,p.get("cell_geometry",{}).get(mod,{})):
                 if old in positions:positions[new]=positions.pop(old)
             for field in ("wire_routes","wire_tracks"):
@@ -770,16 +910,25 @@ def apply(p,mod,ops):
                 seen.add(q);pending.extend(c["type"] for c in p["design"]["modules"].get(q,{}).get("cells",{}).values())
             c={"type":t,"hide_name":0,"parameters":{},"attributes":{},"connections":{}}
             c["port_directions"]=dirs(p,c); m["cells"][n]=c
-            pos[n]=[float(o.get("x",260)),float(o.get("y",70+32*len(m["cells"])))]
+            if "center" in o:
+                cx,cy=visual_xy(o["center"])
+                w,h=layout_cell_size(p,mod,n,c)
+                pos[n]=[max(-99999,cx-w/2),max(-99999,cy-h/2)]
+            else:
+                pos[n]=[float(o.get("x",260)),float(o.get("y",70+32*len(m["cells"])))]
         elif k=="move":
             if o["cell"] not in m["cells"]: raise ValueError("Cell missing")
             xy=[float(o["x"]),float(o["y"])]
             if not all(-100000 < x < 1000000 for x in xy): raise ValueError("Coordinate outside canvas")
             pos[o["cell"]]=xy
         elif k=="remove_port":
-            remove_port(p,mod,m,o["port"])
+            marks=p.get("net_markers",{}).get(mod,{})
+            if o["port"] in marks:del marks[o["port"]]
+            else:remove_port(p,mod,m,o["port"])
         elif k=="move_port":
             port=o["port"]
+            if port in p.get("net_markers",{}).get(mod,{}):
+                p["net_markers"][mod][port]["xy"]=visual_xy([o["x"],o["y"]]);continue
             if port not in m["ports"]: raise ValueError("Port missing")
             xy=port_xy([o["x"],o["y"]])
             p.setdefault("port_positions",{}).setdefault(mod,{})[port]=xy
@@ -820,13 +969,25 @@ def apply(p,mod,ops):
                     p.get(field,{}).pop(mod,None)
             auto(p,mod)
         else: raise ValueError("Unknown operation: "+str(k))
+    net_markers.prune(sys.modules[__name__],p,m,mod)
+    stubs=p.get("open_wires",{}).get(mod,{})
+    for o in ops:
+        if o["op"] not in ("remove_port","remove_cell","rename_cell"):continue
+        kind="p" if o["op"]=="remove_port" else "c"
+        label=o.get("port") if kind=="p" else o.get("cell")
+        for sid,stub in list(stubs.items()):
+            ep=stub["endpoint"]; ends=ep if isinstance(ep[0],list) else [ep]
+            for terminal in ends:
+                if terminal[:2]!=[kind,label]:continue
+                if o["op"]=="rename_cell":terminal[1]=o["name"]
+                else:stubs.pop(sid,None)
     routes=[p.get(field,{}).get(mod,{}) for field in ("wire_routes","wire_tracks")]
-    if any(routes) and any(o["op"] in ("connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
-        valid={route_key([a,b]) for a,b,_ in links(p,m)[0]}
+    if any(routes) and any(o["op"] in ("bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
+        valid=set(junction_edges(p,m))
         for bucket in routes:
             for key in bucket.keys()-valid:del bucket[key]
     joins=p.get("wire_junctions",{}).get(mod,{})
-    if joins and any(o["op"] in ("connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
+    if joins and any(o["op"] in ("bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
         valid_junctions=junction_edges(p,m)
         for key in list(joins):
             try:junction_value(valid_junctions,m,key,joins[key])
@@ -835,11 +996,11 @@ def apply(p,mod,ops):
     # connection and its explicitly placed branch in one undo unit.
     last=ops[-1]
     plot=last["op"] in ("route_wire","replace_wire_source","replace_wire_load") and "wire_layout" in last
-    if plot and (len(ops)==1 or len(ops)==2 and ops[0]["op"] in ("connect","replace_wire_source") and last["op"]=="route_wire"):
+    if plot and all(o["op"] in ("open_wire","bind_net_marker","net","connect","replace_wire_source") for o in ops[:-1]):
         p.setdefault("wire_layout",{})[mod]=checked_wire_layout(p,m,last["wire_layout"])
     elif any(o["op"]=="symbol" for o in ops):
         p.pop("wire_layout",None)
-    elif any(o["op"] not in ("annotation","source_view") for o in ops):
+    elif any(o["op"] not in ("open_wire","annotation","source_view") for o in ops):
         p.get("wire_layout",{}).pop(mod,None)
     return p
 
@@ -1043,7 +1204,7 @@ def layout_symbol(p,cell):
 
 def layout_cell_size(p,n,label,cell):
     shape=p.get("cell_geometry",{}).get(n,{}).get(label)
-    if shape:return shape["width"],shape["height"]
+    if shape:return (shape["height"],shape["width"]) if shape.get("rotation",0)%180 else (shape["width"],shape["height"])
     _,kind,_=layout_symbol(p,cell)
     if kind.startswith("CMP_"):return 136,88
     if kind.startswith("DFF"):
@@ -1348,6 +1509,7 @@ def view(p,n,focus="",*,full=False):
             pins=[dict(name=k2,direction=d.get(k2,"unknown"),net=label(c["connections"].get(k2,[])),width=width(p,m,c,k2),range=pinrange(c,k2),bits=c["connections"].get(k2,[])) for k2 in names]))
     edges,_=links(p,m)
     wire_signals=wire_signal_metadata(m,edges,label)
+    markers,edges,wire_signals=net_markers.render(sys.modules[__name__],p,m,n,edges,wire_signals,focus)
     # A sidebar row may represent an alias, a concatenation, a constant, or
     # an undrawn net. Publish only exact conductor sets seen on drawn edges.
     known_ids={sig["id"] for sig in wire_signals if sig["id"]}
@@ -1357,7 +1519,7 @@ def view(p,n,focus="",*,full=False):
         sig=".".join(map(str,sorted(bits)))
         return sig if sig in known_ids else None
     return dict(module=n,top=p["top"],revision=p["revision"],cells=cells,edges=edges,wire_signals=wire_signals,unknown=unknown,focus=focus,total_cells=total,omitted_neighbors=cut,
-      ports=[dict(name=k,direction=v["direction"],width=len(v["bits"]),signal_id=sidebar_signal(v["bits"]),range=port_range(v,range_defaults),xy=p.get("port_positions",{}).get(n,{}).get(k)) for k,v in m["ports"].items()],
+      ports=[dict(name=k,direction=v["direction"],width=len(v["bits"]),signal_id=sidebar_signal(v["bits"]),range=port_range(v,range_defaults),xy=p.get("port_positions",{}).get(n,{}).get(k)) for k,v in m["ports"].items()]+markers,
       nets=[dict(name=k,width=len(v["bits"]),signal_id=sidebar_signal(v["bits"])) for k,v in m["netnames"].items() if not v.get("hide_name")],
       modules=[k for k,v in p["design"]["modules"].items() if not blackbox(v)],
       types=sorted(set(GATES)|set(p["design"]["modules"])),
@@ -1369,6 +1531,7 @@ def view(p,n,focus="",*,full=False):
       standard_cell_origins={k:("自建" if m2["attributes"].get("dcv_standard_cell") else "库单元")
           for k,m2 in p["design"]["modules"].items() if is_standard_cell(p,m2)},
       symbol_types={k:[{"name":n,"direction":v["direction"]} for n,v in m2["ports"].items()] for k,m2 in p["design"]["modules"].items() if is_standard_cell(p,m2) and m2["ports"]},
+      open_wires=p.get("open_wires",{}).get(n,{}),
       wire_layout=p.get("wire_layout",{}).get(n,{}),
       wire_routes=p.get("wire_routes",{}).get(n,{}),wire_tracks=p.get("wire_tracks",{}).get(n,{}),figures=p.get("figures",{}).get(n,{}),wire_junctions=p.get("wire_junctions",{}).get(n,{}),
       symbols=symbols,verdi_snapshot=bool(p.get("verdi_connectivity_pilot")),

@@ -8,7 +8,7 @@
 **Local-first Digital IC Schematic Editor & RTL Viewer**  
 Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog designs, organize offline Verdi KDB snapshots, and export clean Verilog or SVG — all running locally in your browser.
 
-[![Version](https://img.shields.io/badge/version-v0.4.5-2563eb?style=flat-square)](RELEASE.md)
+[![Version](https://img.shields.io/badge/version-v0.4.6-2563eb?style=flat-square)](RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
@@ -231,8 +231,9 @@ digital-canvas/
 
 ## 版本动态
 
-当前公开最新版为 **v0.4.5**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+当前公开最新版为 **v0.4.6**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
 
+- **v0.4.6**：可同时打开独立工程窗口，支持模块重命名、逻辑常量与网络标签，并改进连线、多选复制和文字标注。
 - **v0.4.5（含 0.4.4 改进）**：离线 Verdi 图稿可保存和恢复；支持连续标注、线网端点导航和视角书签。
 - **v0.4.3**：同网真实拐角与已有 T 接点吸附更精准；自动布线优先让兼容输入分支共享主干引线。
 - **v0.4.2**：离线 KDB 切换工具与返回层级不再重复重布线；拖动器件仅局部重算相连导线，不叠加残余折角。
