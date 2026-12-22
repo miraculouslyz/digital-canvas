@@ -40,7 +40,12 @@ def check(page,mode,project):
     page.keyboard.press('Control+z');expect(cell('one_copy')).to_have_count(0);expect(cell('two_copy')).to_have_count(0)
     page.reload();expect(cell('one').locator('[data-rotation]')).to_have_attribute("data-rotation","90")
     for kind in ('line','rect','ellipse','text'):
-        fig=page.locator(f'#canvas [data-figure="{kind}"]');fig.click(force=True);expect(page.locator("#selection h3")).to_contain_text({"line":"直线","rect":"矩形","ellipse":"椭圆","text":"文本"}[kind])
+        fig=page.locator(f'#canvas [data-figure="{kind}"]')
+        f0=project()['figures']['top'][kind]
+        if kind in ('rect','ellipse'):
+            page.mouse.click(*screen(page,f0['x']+f0['width']/2,f0['y']))
+        else:fig.click(force=True)
+        expect(page.locator("#selection h3")).to_contain_text({"line":"直线","rect":"矩形","ellipse":"椭圆","text":"文本"}[kind])
         b=page.get_by_role("button",name="顺时针旋转 90°");b.click()
         page.wait_for_function("""k=>document.querySelector('#selection h3')?.textContent.includes('标注')""",arg=kind)
         for _ in range(50):

@@ -29,7 +29,7 @@ export function mountWorkspaceTabs(startEditor, handleShellShortcut){
      frame.src=projectFrameURL();live.hidden=false;live.append(frame);
    }
    if(!isLive)startEditor();
-   document.title=isLive?"Digital Canvas 0.4.6 · Verdi 浏览（只读）":(document.documentElement.dataset.projectName||"编辑工程")+" · Digital Canvas";
+   document.title=isLive?"Digital Canvas 0.4.8 · Verdi 浏览（只读）":(document.documentElement.dataset.projectName||"编辑工程")+" · Digital Canvas";
  }
  // Prefer a real resizable OS window on desktop. If the browser declines
  // window.open, let the native target=_blank form open its normal tab instead.

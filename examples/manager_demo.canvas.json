@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "revision": 0,
+  "top": "demo_top",
+  "design": {
+    "modules": {
+      "demo_top": {
+        "ports": {
+          "data_in": {
+            "direction": "input",
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "enable": {
+            "direction": "input",
+            "bits": [
+              6
+            ]
+          }
+        },
+        "cells": {
+          "u_clock": {
+            "type": "clock_block",
+            "connections": {
+              "data_in": [
+                2,
+                3,
+                4,
+                5
+              ],
+              "enable": [
+                6
+              ]
+            },
+            "port_directions": {
+              "data_in": "input",
+              "enable": "input"
+            },
+            "hide_name": 0,
+            "attributes": {},
+            "parameters": {}
+          }
+        },
+        "netnames": {},
+        "attributes": {}
+      },
+      "clock_block": {
+        "ports": {
+          "data_in": {
+            "direction": "input",
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "enable": {
+            "direction": "input",
+            "bits": [
+              6
+            ]
+          }
+        },
+        "cells": {
+          "u_pipe": {
+            "type": "bus_link",
+            "connections": {
+              "A": [
+                2,
+                3,
+                4,
+                5
+              ],
+              "Y": [
+                10,
+                11,
+                12,
+                13
+              ]
+            },
+            "port_directions": {
+              "A": "input",
+              "Y": "output"
+            },
+            "hide_name": 0,
+            "attributes": {},
+            "parameters": {}
+          },
+          "u_gate": {
+            "type": "DCV_AND",
+            "connections": {
+              "A": [
+                6
+              ],
+              "B": [],
+              "Y": [
+                14
+              ]
+            },
+            "port_directions": {
+              "A": "input",
+              "B": "input",
+              "Y": "output"
+            },
+            "hide_name": 0,
+            "attributes": {},
+            "parameters": {}
+          }
+        },
+        "netnames": {
+          "observed": {
+            "bits": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "hide_name": 0,
+            "attributes": {}
+          }
+        },
+        "attributes": {}
+      },
+      "bus_link": {
+        "ports": {
+          "A": {
+            "direction": "input",
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "Y": {
+            "direction": "output",
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        "cells": {},
+        "netnames": {},
+        "attributes": {}
+      }
+    }
+  },
+  "positions": {
+    "demo_top": {
+      "u_clock": [
+        250,
+        90
+      ]
+    },
+    "clock_block": {
+      "u_pipe": [
+        290,
+        90
+      ],
+      "u_gate": [
+        290,
+        255
+      ]
+    },
+    "bus_link": {}
+  }
+}

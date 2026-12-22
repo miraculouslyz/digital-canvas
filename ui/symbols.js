@@ -338,6 +338,14 @@ export function buildLogicSymbol(c, selectedNow, rows, ctx) {
   const bodyStroke = strokeNumber(baseStroke * (selectedNow ? 1.3 : 1));
   const shape = d => wire(d, { "stroke-width": bodyStroke, fill, "data-role": "symbol-body" });
   const bubble = (cx, cy, r, role) => sv("circle", { cx, cy, r, fill: paint("bubble"), stroke: ink, "stroke-width": strokeNumber(baseStroke * 0.86), "data-role": role });
+  // A DFF polarity bubble must stay round while still touching the lead and
+  // body. Express its horizontal radius locally and undo vertical stretching.
+  const [sx,sy]=ctx.symbolScale ?? [1,1], ffRadius=Math.max(2,4*Math.min(sx,sy,1.5))/sx;
+  const ffBubble=(edge,cy,role)=>{
+    const dot=bubble(edge-ffRadius,cy,ffRadius,role);
+    if(Math.abs(sx-sy)>1e-9)dot.setAttribute("transform",`translate(0 ${cy}) scale(1 ${sx/sy}) translate(0 ${-cy})`);
+    return dot;
+  };
 
   g.append(sv("rect", { x: 0, y: 0, width: w, height: h, fill: "transparent", "data-hit": "cell" }));
   if (kind === "NPI_OP" && native && right.length === 1 && left.length >= 1 &&
@@ -358,8 +366,8 @@ export function buildLogicSymbol(c, selectedNow, rows, ctx) {
     g.append(shape(`M${lo} ${top} H${hi} V${bot} H${lo} Z`));
     for (const [i, p] of left.entries()) {
       const py = portY(c, p, i, 0, rows), neg = (p.name === native.reset && native.reset_low) || (p.name === native.clock && native.clock_falling);
-      g.append(wire("M0 " + py + " H" + (neg ? lo - 8 : lo), { "data-pin-lead": p.name }));
-      if (neg) g.append(bubble(lo - 4, py, 4, p.name === native.reset ? "reset-bubble" : "clock-bubble"));
+      g.append(wire("M0 " + py + " H" + (neg ? lo - 2*ffRadius : lo), { "data-pin-lead": p.name }));
+      if (neg) g.append(ffBubble(lo, py, p.name === native.reset ? "reset-bubble" : "clock-bubble"));
       if (p.name === native.clock) g.append(wire(`M${lo} ${py - 6} L${lo + 8} ${py} L${lo} ${py + 6}`, { "data-role": "clock-edge" }));
     }
     if (right[0]) g.append(wire(`M${hi} ${mid} H${w}`, { "data-pin-lead": right[0].name }));
@@ -383,8 +391,8 @@ export function buildLogicSymbol(c, selectedNow, rows, ctx) {
     const clock = left.findIndex(p => /^(CLK|CK|CLOCK|CP)$/i.test(p.name));
     for (const [i, p] of left.entries()) {
       const cy = portY(c, p, i, 0, rows), marker = dffPinBubble(kind, c.rtl_symbol?.pin_roles?.[p.name] ?? p.name);
-      g.append(wire("M0 " + cy + " H" + (marker ? 20 : 28), { "data-pin-lead": p.name }));
-      if (marker) g.append(bubble(24, cy, 4, marker));
+      g.append(wire("M0 " + cy + " H" + (marker ? 28 - 2*ffRadius : 28), { "data-pin-lead": p.name }));
+      if (marker) g.append(ffBubble(28, cy, marker));
     }
     if (right[0]) g.append(wire("M" + w + " " + mid + " H142", { "data-pin-lead": right[0].name }));
     g.append(sv("rect", { x: 28, y: 31, width: 114, height: h - 34, rx: 1.5, fill, stroke: ink, "stroke-width": bodyStroke, "data-role": "symbol-body" }));

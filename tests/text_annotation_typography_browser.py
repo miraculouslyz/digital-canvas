@@ -32,9 +32,24 @@ def test(page, mode, project):
         expect(q("#scopePath")).to_have_text("top")
         q("#offlineArrange").click()
 
+    edit = q("#inlineTextEditor")
+    figures=q("#canvas [data-figure]")
+    original=figures.count()
+    revision=project()["revision"]
+    for entry,action in [("", "blur"),("   \n ", "submit"),("discarded", "escape")]:
+        tool.select_option("text")
+        page.mouse.click(*screen(page,319,330))
+        expect(edit).to_be_visible()
+        expect(figures).to_have_count(original)
+        edit.fill(entry)
+        if action=="blur":edit.evaluate("e=>e.blur()")
+        elif action=="submit":edit.press("Control+Enter")
+        else:edit.press("Escape")
+        expect(edit).not_to_be_visible()
+        expect(figures).to_have_count(original)
+        assert project()["revision"]==revision
     tool.select_option("text")
     page.mouse.click(*screen(page, 319, 330))
-    edit = q("#inlineTextEditor")
     expect(edit).to_be_visible()
     edit.fill("测试\nA")
     edit.press("Control+Enter")

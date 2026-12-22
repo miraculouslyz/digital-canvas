@@ -8,7 +8,7 @@
 **Local-first Digital IC Schematic Editor & RTL Viewer**  
 Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog designs, organize offline Verdi KDB snapshots, and export clean Verilog or SVG — all running locally in your browser.
 
-[![Version](https://img.shields.io/badge/version-v0.4.6-2563eb?style=flat-square)](RELEASE.md)
+[![Version](https://img.shields.io/badge/version-v0.5.0-2563eb?style=flat-square)](RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
@@ -54,12 +54,12 @@ Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog desig
 
 ### 3. 出版级 SVG 与工程交付
 - **一键黑白线稿 + 四类独立线宽**：开启「黑白线稿」即可切换白底黑线无填色风格（工作台界面仍可保持深色），并可分别微调通用门、标准单元、子模块与连线粗细，导出 **SVG** 时自动去掉网格与编辑手柄，适合直接插入论文、PPT 或规格文档。
-- **可控的工程导出**：**「保存」** 下载可继续编辑的 `.canvas.json`，默认**不附带**已保存的 Verilog 源码与仿真模型，需要时可手动勾选附带；**「Verilog」** 导出当前工程的结构网表与新实例名（不含外观标注）。
+- **可控的工程导出**：**「保存」** 下载可继续编辑的 `.canvas.json`，默认**不附带**已保存的 Verilog 源码与仿真模型，需要时可手动勾选附带；**「导出」** 分开导出 Verilog、通用门级网表和 SVG，并使用当前实例名（Verilog 和网表不含外观标注）。
 
 <div align="center">
   <img src="docs/preview-monochrome.png" alt="Digital Canvas 黑白线稿模式预览（深色界面 + 白底黑线画布）" width="880">
   <br>
-  <sub>黑白线稿模式：画布白底黑线无填色，工作台界面仍可保持深色，一键点击顶栏「SVG」即可导出下方出版级矢量图</sub>
+  <sub>黑白线稿模式：画布白底黑线无填色，工作台界面仍可保持深色，点击「导出 → 图片 → SVG」即可导出下方出版级矢量图</sub>
 </div>
 
 <br>
@@ -160,6 +160,10 @@ python server.py --port 8766 --offline-kdb /path/to/example.kdb.zip
 
 ## 5 分钟上手指南
 
+**端口与连接工作台（0.5.0）**：打开底部「端口与连接」，按类型查看本层端口和单元引脚，定位网络、建立或断开连接，也可把引脚引出为模块端口。连接检查列出悬空输入等告警，并可定位到对应端点。新建子模块时可在表单定义端口方向、名称、类型与位宽。详见[工作台说明](MANAGER.md)。
+
+**分层导出**：从顶栏「导出」选 Verilog、通用门级网表或图片。Verilog 与网表分开，可自当前层级选择顶层、子模块及单元模型；SVG 只导出图形，不改变电气连接。详见[通用门级网表说明](docs/Generic-Gate-Export.md)。
+
 | 你想做什么 | 怎么操作 |
 | --- | --- |
 | **手动画门级电路** | 在左侧切换 **「元件」**，点击或直接拖入逻辑门/MUX/DFF；在悬浮工具栏点 **「端口」** 添加输入/输出/双向端口；切换到 **「连线」**（`W`）模式点选引脚或已有导线拉线（支持从输入端反向拉线与自动 T 形分支）。 |
@@ -167,7 +171,7 @@ python server.py --port 8766 --offline-kdb /path/to/example.kdb.zip
 | **拖动走线、改接端点与 T 接点** | 在 **「选择」**（`V`）模式下单击导线：直接拖中间线段调整路径（不影响旁边导线）；拖圆形起点到同网主线或拐角可改挂 T 接点，拖到其他驱动会先提示确认；拖方形终点可改接到同位宽空闲输入。 |
 | **管理大模块与网络高亮** | 超过 600 个单元的模块默认不强绘整图，可打开最多 1,500 单元的轻量预览，**双击单元**或在右侧输入网络名点击 **「打开邻域」** 聚焦局部细节。选中导线按 `9` / `0` 可持久标色/清色，引脚同步变色。 |
 | **自定义标准单元符号** | 在左侧 **「元件」** 导入标准单元 Verilog 模型或点 **「新建单元」**，点击 **「编辑符号」** 进入符号编辑器：可画基本图元、套用模板，也可从符号库插入已有轮廓拆分拼接。 |
-| **排版美化与导出交付** | 点右上角设置图标可调整 **黑白线稿**、**四类线宽**、**网格样式/步长**、**自定义画布底色** 和 **空白处拖动平移**。完成后点顶栏 **「SVG」** 导出矢量图，**「Verilog」** 导出网表，或 **「保存」** 下载工程 JSON。 |
+| **排版美化与导出交付** | 点右上角设置图标可调整 **黑白线稿**、**四类线宽**、**网格样式/步长**、**自定义画布底色** 和 **空白处拖动平移**。完成后从 **「导出」** 选择 SVG、Verilog 或门级网表，或用 **「保存」** 下载工程 JSON。 |
 
 ---
 
@@ -231,8 +235,9 @@ digital-canvas/
 
 ## 版本动态
 
-当前公开最新版为 **v0.4.6**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+当前公开最新版为 **v0.5.0**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
 
+- **v0.5.0**：底部「端口与连接」工作台，支持引出端口、编辑连接和定位连接告警；可表单创建带端口的子模块，并分层导出 Verilog 或通用门级网表。
 - **v0.4.6**：可同时打开独立工程窗口，支持模块重命名、逻辑常量与网络标签，并改进连线、多选复制和文字标注。
 - **v0.4.5（含 0.4.4 改进）**：离线 Verdi 图稿可保存和恢复；支持连续标注、线网端点导航和视角书签。
 - **v0.4.3**：同网真实拐角与已有 T 接点吸附更精准；自动布线优先让兼容输入分支共享主干引线。

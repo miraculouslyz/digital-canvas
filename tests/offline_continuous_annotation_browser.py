@@ -37,8 +37,7 @@ def exercise(page, mode, project):
     page.keyboard.press("Escape")
     expect(tool).to_have_value("")
     page.locator("#offlineUndo").click()
-    # Saving text and creating its box are distinct undo steps.
-    page.locator("#offlineUndo").click()
+    # The complete nonblank text annotation is added as one undo step.
     expect(figures).to_have_count(7)
     page.locator("#offlineRedo").click()
     expect(figures).to_have_count(8)

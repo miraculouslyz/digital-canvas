@@ -31,9 +31,20 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
             def wait_net(num):
                 page.wait_for_function('(num)=>document.querySelectorAll("[data-route]").length>=num',arg=num,timeout=3000)
             # Connect each just-created label before placing the next at the same viewport center.
-            add("tag","enable",1);drag(["p","@marker_1","@marker_1"],["c","sink","A"]);wait_net(1)
+            add("tag","enable",1)
+            tag=page.locator('[data-module-port="@marker_1"]')
+            expect(tag.locator('rect[data-role="tag-outline"]')).to_have_count(1)
+            expect(tag.locator('[data-role="tag-label"]')).to_have_text("enable")
+            expect(tag.locator('[data-role="port-outline"]')).to_have_count(0)
+            expect(tag.locator('circle[data-role="terminal-mark"]')).to_have_count(1)
+            drag(["p","@marker_1","@marker_1"],["c","sink","A"]);wait_net(1)
             add("tag","enable",2);drag(["p","@marker_2","@marker_2"],["c","src","Y"]);wait_net(2)
             add("const1","",3)
+            expect(page.locator('[data-module-port="@marker_3"] [data-role="tag-outline"]')).to_have_count(0)
+            with page.expect_download() as picture:
+                page.locator("#exportSVG").evaluate("e=>e.click()")
+            svg=picture.value.path().read_text(encoding="utf-8")
+            assert svg.count('data-role="tag-outline"')==2 and 'data-role="port-outline"' in svg
             page.locator("#wire").click()
             mark=["p","@marker_3","@marker_3"];pin=["c","sink","B"]
             page.mouse.click(*endpoint(mark))
@@ -48,7 +59,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
             assert not partial["design"]["modules"]["top"]["cells"]["sink"]["connections"].get("B")
             page.reload();page.locator("#wire").click()
             page.locator("[data-open-end]").click(force=True)
-            page.mouse.click(*endpoint(pin));wait_net(3)
+            page.keyboard.down("Shift");page.mouse.click(*endpoint(pin));page.keyboard.up("Shift");wait_net(3)
             expect(page.locator("[data-open-end]")).to_have_count(0)
             actual=page.request.get(url+"/api/project").json()
             marker_route=actual["wire_tracks"]["top"][json.dumps([mark,pin],separators=(",",":"))]

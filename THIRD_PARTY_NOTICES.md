@@ -14,3 +14,9 @@ not bundle the following separately installed tools. Their own licenses apply:
 
 See the README for visual and interaction references. The included circuits
 and test fixtures are examples, not foundry libraries or production designs.
+ 
+## Included simulation models
+ 
+`third_party/yosys/simcells.v` contains the Yosys internal generic simulation
+cell models. The file retains its original copyright and permission notice.
+It is not covered by the Digital Canvas MIT license.

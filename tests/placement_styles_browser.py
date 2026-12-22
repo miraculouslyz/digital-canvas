@@ -15,10 +15,10 @@ def check(page,mode,project):
     wire=L("#canvas [data-route]").first
     expect(wire).to_be_attached()
     def view():return [float(v) for v in L("#canvas").get_attribute("viewBox").split()]
-    # The same screen coordinate is deliberately occluded by an annotation in select mode.
+    # The same screen coordinate is inside a hollow annotation in both modes.
     def target():
         return L("#canvas").evaluate("""s=>{let p=new DOMPoint(150,80).matrixTransform(s.getScreenCTM());let e=document.elementFromPoint(p.x,p.y);return [!!e.closest('[data-figure]'), !!e.closest('[data-module-port],[data-endpoint-key],[data-wire-tap]')]}""")
-    assert target()[0], target()
+    assert target()==[False,True], target()
     L("#wire").click();assert target()==[False,True],target()
     L("#zoomIn").click()
     page.wait_for_timeout(360)

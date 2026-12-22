@@ -74,8 +74,17 @@ def _project_handler(path, port, offline_kdb=None):
                     if u.path=="/api/project":return self.send(p)
                     if u.path=="/api/project-export":
                         return self.send(e.project_download(p,a.get("include_source")==["1"]))
+                    if u.path=="/api/manager-promote":
+                        import manager_promote
+                        return self.send(manager_promote.preview(e,p,a.get("module",[p["top"]])[0],a.get("cell",[""])[0],a.get("pin",[""])[0],a.get("name",[None])[0]))
                     if u.path=="/api/source":return self.send(e.get_source(p,a.get("module",[p["top"]])[0]))
-                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.4.6"})
+                    if u.path=="/api/manager/connections":
+                        import manager_connections
+                        return self.send(manager_connections.connections(p,a.get("module",[p["top"]])[0]))
+                    if u.path=="/api/manager/checks":
+                        import manager_checks
+                        return self.send(manager_checks.check_scope(p,a.get("module",[p["top"]])[0]))
+                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.5.0"})
                     if u.path=="/api/view":
                         try:
                             return self.send(e.view(p,a.get("module",[p["top"]])[0],a.get("focus",[""])[0],full=a.get("full")==["1"]))
@@ -87,6 +96,14 @@ def _project_handler(path, port, offline_kdb=None):
                     if u.path=="/api/verdi-report":return self.send(p.get("verdi_connectivity_pilot",{}).get("report",{}))
                     if u.path=="/api/verilog":q=copy.deepcopy(p)
                     else:return self.send({"error":"Not found"},404)
+                mode=a.get("mode",["rtl"])[0]
+                if mode=="gates":
+                    import structural_export
+                    return self.send(structural_export.create(q, a["parts"][0].split(",") if "parts" in a else None, a.get("root",[None])[0]))
+                if mode!="rtl":raise ValueError("Unknown Verilog export mode")
+                if "parts" in a:
+                    import structural_export
+                    return self.send(structural_export.create_rtl_parts(q,a["parts"][0].split(","),a.get("root",[None])[0]))
                 self.send(e.create_export(q))
             except (ValueError,TypeError,KeyError,OSError) as ex:self.send({"error":str(ex)},400)
         def do_POST(self):
@@ -344,6 +361,6 @@ if __name__=="__main__":
     ap.add_argument("--project",type=Path,default=Path("projects/current.canvas.json"))
     ap.add_argument("--offline-kdb",type=Path,help="open this portable KDB snapshot in the Verdi tab")
     ns=ap.parse_args()
-    print(f"Digital Canvas 0.4.6 · http://127.0.0.1:{ns.port}",flush=True)
+    print(f"Digital Canvas 0.5.0 · http://127.0.0.1:{ns.port}",flush=True)
     with app(ns.project.resolve(),ns.port,ns.offline_kdb) as httpd:
         httpd.serve_forever()

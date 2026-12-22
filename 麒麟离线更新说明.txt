@@ -1,0 +1,12 @@
+Digital Canvas · 0.5.0 离线运行说明
+
+解压到新目录，保留旧版与原工程。需要 Python 3.11+。启动：
+  ./start.sh --port 8788
+打开 http://127.0.0.1:8788/ 。如端口占用，请换用空闲端口。
+可使用 PYTHON=/path/to/python3.11 指定 Python；不要覆盖系统 Python。
+
+打开或编辑旧工程前，先另存 .canvas.json 并在新版打开副本。
+程序不捆绑 Python、Yosys、Graphviz、VCS、Verdi 或 MCP SDK。
+导入、导出 HDL 和自动布局需使用已有的 Yosys / Graphviz；可通过 DIGITAL_CANVAS_YOSYS 和 DIGITAL_CANVAS_DOT 指定路径。
+只打开已导出的 KDB 快照无需 Verdi；实时 KDB 浏览需要兼容的 Verdi NPI 与有效许可证。
+详见 README.md、MANAGER.md 和 docs/Remote-KDB-Deployment.md。

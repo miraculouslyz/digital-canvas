@@ -34,9 +34,10 @@ def digital_canvas_edit(module:str,revision:int,operations:list[dict])->dict:
     return call("ops",{"module":module,"revision":revision,"ops":operations})
 
 @server.tool()
-def digital_canvas_export_verilog()->dict:
-    """Generate Verilog text plus unresolved modules and external library model requirements."""
-    return call("verilog")
+def digital_canvas_export_verilog(mode:str="rtl")->dict:
+    """Export rtl (legacy) or gates (hierarchical generic structural netlist plus used leaf models)."""
+    if mode not in ("rtl","gates"): raise ValueError("mode must be rtl or gates")
+    return call("verilog?mode="+mode)
 
 @server.tool()
 def digital_canvas_source(module:str)->dict:

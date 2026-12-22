@@ -4,9 +4,14 @@ import re
 
 ID=re.compile(r"@marker_[1-9][0-9]{0,8}\Z")
 
+def tag_orientation(value):
+    if value not in ("right","down","left","up"):
+        raise ValueError("TAG 朝向必须为右、下、左或上")
+    return value
+
 def bits(m,r):
     if r["kind"]=="tag":
-        return m["netnames"].get(r["label"],{}).get("bits",[])
+        return m["netnames"].get(r["label"],{}).get("bits",[]) if r["width"] else []
     return [r["kind"][-1]]*r["width"]
 
 def epinfo(e,p,m,ep):
@@ -20,6 +25,8 @@ def epinfo(e,p,m,ep):
     raise ValueError("请选择本层的明确驱动或接收端口")
 
 def record(e,m,kind,label,w,xy):
+    if kind=="tag" and type(w)==int and w==0 and label=="":
+        return {"kind":"tag","label":"","width":0,"xy":e.visual_xy(xy),"ends":[]}
     if type(w)!=int or not 1<=w<=4096 or kind not in ("tag","const0","const1"):raise ValueError("标记类型或位宽错误")
     if kind=="tag":
         label=e.name(label)
@@ -27,20 +34,80 @@ def record(e,m,kind,label,w,xy):
     else:label="1'b"+kind[-1] if w==1 else ("%d × %s"%(w,kind[-1]))
     return {"kind":kind,"label":label,"width":w,"xy":e.visual_xy(xy),"ends":[]}
 
+def wire_label(e,p,m,mod,edge,preferred):
+    """Bind a TAG to the exact ordered bits of a rendered complete wire."""
+    e.route_key(edge)
+    pair=tuple(tuple(ep) for ep in edge)
+    markers=p.get("net_markers",{}).get(mod,{})
+    edges,_=e.links(p,m)
+    _,drawn,_=render(e,p,m,mod,edges,[None]*len(edges),"")
+    width=next((w for a,b,w in drawn if (tuple(a),tuple(b))==pair),0)
+    def vector(ep):
+        k,n,pin=ep
+        if k=="p" and n==pin:
+            if n in markers:return bits(m,markers[n])
+            return m["ports"].get(n,{}).get("bits",[])
+        if k=="c":
+            return m["cells"].get(n,{}).get("connections",{}).get(pin,[])
+        return []
+    a,b=(vector(ep) for ep in pair)
+    if not 1<=width<=4096 or len(a)!=width or a!=b or not all(type(v) is int for v in a) or len(set(a))!=width:
+        raise ValueError("只能绑定到本层完整、位序一致的普通线网")
+    nets=m["netnames"]
+    def compatible(n):
+        return isinstance(n,str) and len(n)<=200 and e.NAME.fullmatch(n) and n not in e._HDL_RESERVED and nets[n]["bits"]==a
+    if isinstance(preferred,str) and preferred in nets and compatible(preferred):
+        return preferred,width
+    existing=next((n for n in nets if compatible(n)),None)
+    if existing is not None:return existing,width
+    if isinstance(preferred,str) and len(preferred)<=200 and e.NAME.fullmatch(preferred) and preferred not in e._HDL_RESERVED and preferred not in nets and m["ports"].get(preferred,{}).get("bits")==a:
+        nets[preferred]={"bits":list(a),"attributes":{},"hide_name":0}
+        return preferred,width
+    # Unnamed/escaped HDL signals can still be tagged; alias the same bits, never allocate new bits.
+    i=1
+    while (label:="tag_net_"+str(i)) in nets or label in m["ports"]:i+=1
+    nets[label]={"bits":list(a),"attributes":{},"hide_name":0}
+    return label,width
+
 def operation(e,p,m,mod,o):
     rs=p.setdefault("net_markers",{}).setdefault(mod,{})
     if o["op"]=="add_net_marker":
         if len(rs)>=2048:raise ValueError("本层最多 2048 个网络标记")
-        kind=o["kind"];w=o["width"];label=o.get("label","");xy=e.visual_xy(o["xy"])
-        if type(w)!=int or not 1<=w<=4096:raise ValueError("位宽应为 1–4096")
-        if kind=="tag":
+        kind=o["kind"];xy=e.visual_xy(o["xy"])
+        pending=o.get("unbound") is True
+        if pending:
+            if kind!="tag" or "edge" in o or "label" in o or "width" in o:
+                raise ValueError("未绑定 TAG 不接收线网、名称或位宽")
+            label,w="",0
+        elif "edge" in o:
+            if kind!="tag":raise ValueError("只能为导线添加 TAG")
+            label,w=wire_label(e,p,m,mod,o["edge"],o.get("label"))
+        else:w=o["width"];label=o.get("label","")
+        if not pending and (type(w)!=int or not 1<=w<=4096):raise ValueError("位宽应为 1–4096")
+        if kind=="tag" and not pending:
             label=e.name(label)
             if label not in m["netnames"]:
                 start=e.index_bits(m);m["netnames"][label]={"bits":list(range(start,start+w)),"attributes":{},"hide_name":0}
         k=1
         while "@marker_"+str(k) in rs or "@marker_"+str(k) in m["ports"]:k+=1
         rs["@marker_"+str(k)]=record(e,m,kind,label,w,xy);return
-    mark=o["marker"];r=rs[mark];ep=o["endpoint"];old,w,driver=epinfo(e,p,m,ep);bs=bits(m,r)
+    if o["op"]=="orient_net_tag":
+        mark=rs.get(o.get("marker"))
+        if not mark or mark["kind"]!="tag":raise ValueError("请选择当前层级的 TAG")
+        direction=tag_orientation(o["orientation"])
+        if direction=="right":mark.pop("orientation",None)
+        else:mark["orientation"]=direction
+        return
+    if o["op"]=="bind_net_tag_wire":
+        mark=rs.get(o.get("marker"))
+        if not mark or mark["kind"]!="tag" or mark["width"]!=0 or mark["ends"]:
+            raise ValueError("请选择当前层未绑定的 TAG")
+        label,w=wire_label(e,p,m,mod,o["edge"],o.get("label"))
+        mark.update(label=label,width=w)
+        return
+    mark=o["marker"];r=rs[mark]
+    if r["kind"]=="tag" and r["width"]==0:raise ValueError("请先把 TAG 绑定到完整线网")
+    ep=o["endpoint"];old,w,driver=epinfo(e,p,m,ep);bs=bits(m,r)
     if w is None or w!=len(bs):raise ValueError("端点与标记位宽不同")
     if driver and any(type(b)!=int for b in bs):raise ValueError("不能驱动常量")
     def driven(seq,ignore=None):
@@ -81,8 +148,13 @@ def load(e,p,raw):
         for k,v in rs.items():
             if not ID.fullmatch(k) or k in m["ports"] or not isinstance(v,dict):raise ValueError("无效标记名称")
             r=record(e,m,v["kind"],v["label"],v["width"],v["xy"])
+            if "orientation" in v:
+                if r["kind"]!="tag":raise ValueError("仅 TAG 支持朝向")
+                direction=tag_orientation(v["orientation"])
+                if direction!="right":r["orientation"]=direction
             es=v["ends"]
-            if not isinstance(es,list) or len(es)>16384:raise ValueError("无效标记端点列表")
+            if not isinstance(es,list) or len(es)>16384 or (r["width"]==0 and es):
+                raise ValueError("无效标记端点列表")
             for ep in es:
                 cb,_,drv=epinfo(e,p,m,ep)
                 if cb!=bits(m,r) or tuple(ep) in seen or (drv and r["kind"]!="tag"):raise ValueError("标记端点与工程网表不符")
@@ -112,6 +184,10 @@ def render(e,p,m,mod,edges,sigs,focus):
             if cb==bs:valid.append((tuple(ep),drv))
         if focus and not valid:continue
         ms.append(dict(name=k,marker=True,marker_kind=r["kind"],marker_label=r["label"],direction="input",width=r["width"],signal_id=sig,range=None,xy=r["xy"]))
+        if r["kind"]=="tag":
+            ms[-1]["tag_orientation"]=r.get("orientation","right")
+            if r["width"]==0:
+                ms[-1].update(tag_unbound=True,marker_label="TAG · 未绑定")
         me=("p",k,k)
         for ep,drv in valid:
             a,b=(ep,me) if drv else (me,ep)

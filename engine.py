@@ -130,7 +130,7 @@ def project_download(p,include_source=False):
             if field in mod:
                 out[field]={n:graph_record(item,keys) for n,item in mod[field].items()}
         mods[name]=out
-    result=pick(p,{"version","top","revision","positions","port_positions","cell_geometry",
+    result=pick(p,{"version","top","revision","positions","port_positions","cell_geometry","cell_display_names",
                        "wire_routes","wire_tracks","wire_junctions","wire_layout","open_wires","symbols","figures","cell_groups","net_markers"})
     result["design"]={"modules":mods}
     if "verdi_connectivity_pilot" in p:
@@ -695,6 +695,12 @@ def visual_op(p,mod,m,o):
 
 def load_visuals(p,raw):
     net_markers.load(sys.modules[__name__],p,raw)
+    aliases=raw.get("cell_display_names",{})
+    if not isinstance(aliases,dict):raise ValueError("Invalid cell display names")
+    for mod,entries in aliases.items():
+        m=module(p,mod)
+        if not isinstance(entries,dict) or len(entries)>len(m["cells"]):raise ValueError("Invalid cell display names")
+        for cell,value in entries.items():set_cell_display_name(p,m,mod,cell,value)
     for field in ("cell_geometry","wire_routes","wire_tracks","wire_junctions","figures","wire_layout","open_wires"):
         data=raw.get(field,{})
         if not isinstance(data,dict):raise ValueError("画布数据无效")
@@ -794,7 +800,7 @@ def paste_cells(p,mod,clip,targets):
 
 # Definitions own their drawings. Instance/pin/port/NET names and the captured
 # source text are not module identifiers and must never be search/replaced.
-_MODULE_TABLES = ("positions","port_positions","cell_geometry","wire_routes","wire_tracks",
+_MODULE_TABLES = ("positions","port_positions","cell_geometry","cell_display_names","wire_routes","wire_tracks",
                   "wire_junctions","wire_layout","open_wires","net_markers","figures",
                   "symbols","source_views","cell_groups")
 _HDL_RESERVED = frozenset("""
@@ -839,21 +845,40 @@ def rename_definition(p,old,new):
         if old in bucket:bucket[new]=bucket.pop(old)
     return p
 
+def set_cell_display_name(p,m,mod,cell,value):
+    if cell not in m["cells"] or not isinstance(value,str) or len(value)>200 or any(ord(c)<32 or ord(c)==127 for c in value):
+        raise ValueError("Invalid cell display name")
+    bucket=p.setdefault("cell_display_names",{}).setdefault(mod,{})
+    if value.strip():bucket[cell]=value.strip()
+    else:bucket.pop(cell,None)
+
 def apply(p,mod,ops):
     if not isinstance(ops,list) or not 1<=len(ops)<=250: raise ValueError("Supply 1–250 operations")
+    if any(o.get("op")=="rename_port" for o in ops):
+        if len(ops)!=1:raise ValueError("请单独提交重命名端口操作")
+        if p.get("verdi_connectivity_pilot"):raise ValueError("只读快照不能重命名端口")
+        import manager_rename_port
+        return manager_rename_port.rename(sys.modules[__name__],p,mod,ops[0]["port"],ops[0]["name"])
     if any(o.get("op")=="rename_module" for o in ops):
         if len(ops)!=1:raise ValueError("请单独提交重命名模块操作")
         return rename_definition(p,mod,ops[0].get("name"))
+    if any(o.get("op")=="manager_connect" for o in ops):
+        if len(ops)!=1:raise ValueError("Connect one pair per transaction")
+        import manager_wiring
+        pair=ops[0]
+        ops=manager_wiring.plan(sys.modules[__name__],p,mod,pair["source"],pair["target"])
     m=module(p,mod); pos=p["positions"].setdefault(mod,{})
     for o in ops:
         k=o["op"]
         if p.get("verdi_connectivity_pilot") and k not in ("move","move_port","layout","symbol","source_view","resize_cell","route_wire","annotation"):
             raise ValueError("Verdi RTL snapshot is read-only; positions and symbols can be changed")
-        if k=="module":
+        if k in ("create_shell","fill_shell"):
+            import shell_ops; shell_ops.perform(sys.modules[__name__],p,mod,o)
+        elif k=="module":
             n=name(o["name"])
             if n in p["design"]["modules"] or n in GATES: raise ValueError("Module already exists")
             p["design"]["modules"][n]=pad()
-        elif k in ("add_net_marker","bind_net_marker"):
+        elif k in ("add_net_marker","bind_net_marker","orient_net_tag","bind_net_tag_wire"):
             net_markers.operation(sys.modules[__name__],p,m,mod,o)
         elif k in ("port","net"):
             n=name(o["name"]); w=o.get("width",1)
@@ -864,6 +889,9 @@ def apply(p,mod,ops):
                 direction=o.get("direction")
                 if direction not in ("input","output","inout"): raise ValueError("Invalid port direction")
                 m["ports"][n]={"bits":v,"direction":direction}
+        elif k=="promote_pin":
+            import manager_promote
+            manager_promote.promote(sys.modules[__name__],p,mod,o["cell"],o["pin"],o.get("name"))
         elif k=="standard_cell":
             add_standard_cell(p,o["name"],o.get("ports"))
         elif k=="remove_standard_cell":
@@ -872,16 +900,20 @@ def apply(p,mod,ops):
             set_open_wire(p,mod,o)
         elif k in ("resize_cell","route_wire","annotation"):
             visual_op(p,mod,m,o)
+        elif k=="set_cell_display_name":
+            set_cell_display_name(p,m,mod,o["cell"],o["value"])
         elif k=="rename_cell":
             old=o["cell"]; new=name(o["name"])
             if old not in m["cells"]:raise ValueError("实例不存在")
             if old==new:continue
+            if new in _HDL_RESERVED or new in {"__proto__","prototype","constructor"} or any(new in m.get(k,{}) for k in ("ports","netnames","memories")):
+                raise ValueError("Invalid Verilog instance name or identifier already in use")
             if new in m["cells"]:raise ValueError("实例名已存在")
             m["cells"]={new if label==old else label: c for label,c in m["cells"].items()}
             for mr in p.get("net_markers",{}).get(mod,{}).values():
                 for ep in mr["ends"]:
                     if ep[0]=="c" and ep[1]==old:ep[1]=new
-            for positions in (pos,p.get("cell_geometry",{}).get(mod,{})):
+            for positions in (pos,p.get("cell_geometry",{}).get(mod,{}),p.get("cell_display_names",{}).get(mod,{})):
                 if old in positions:positions[new]=positions.pop(old)
             for field in ("wire_routes","wire_tracks"):
                 routes=p.get(field,{}).get(mod,{})
@@ -932,6 +964,9 @@ def apply(p,mod,ops):
             if port not in m["ports"]: raise ValueError("Port missing")
             xy=port_xy([o["x"],o["y"]])
             p.setdefault("port_positions",{}).setdefault(mod,{})[port]=xy
+        elif k=="connect_slice":
+            import bus_slice_wire
+            bus_slice_wire.connect_slice(sys.modules[__name__],p,mod,o)
         elif k=="connect":
             c=m["cells"][o["cell"]]; pin=o["pin"]; d=dirs(p,c)
             if pin not in d and pin not in c["connections"]: raise ValueError("Unknown pin")
@@ -958,6 +993,7 @@ def apply(p,mod,ops):
         elif k=="remove_cell":
             del m["cells"][o["cell"]]; pos.pop(o["cell"],None)
             p.get("cell_geometry",{}).get(mod,{}).pop(o["cell"],None)
+            p.get("cell_display_names",{}).get(mod,{}).pop(o["cell"],None)
         elif k=="rename_cell_group":rename_cell_group(p,o["old"],o["new"])
         elif k=="source_view":set_source(p,o.get("target",mod),o.get("value"))
         elif k=="symbol":bind_symbol(p,o["type"],o.get("value"))
@@ -1503,7 +1539,7 @@ def view(p,n,focus="",*,full=False):
         d=dirs(p,c)
         if not d and (c["type"] not in p["design"]["modules"] or c["connections"]):unknown.append(k+" : "+c["type"])
         names=list(dict.fromkeys([*d,*c["connections"]]))
-        cells.append(dict(name=k,type=c["type"],xy=pos.get(k,[230+(index%4)*215,50+(index//4)*160]),
+        cells.append(dict(name=k,display_alias=p.get("cell_display_names",{}).get(n,{}).get(k,""),type=c["type"],xy=pos.get(k,[230+(index%4)*215,50+(index//4)*160]),
             symbol=symbols.get(c["type"]),rtl_symbol=rtl_symbol(p,c,d),geometry=p.get("cell_geometry",{}).get(n,{}).get(k),
             child=c["type"] in p["design"]["modules"] and not blackbox(p["design"]["modules"][c["type"]]),
             pins=[dict(name=k2,direction=d.get(k2,"unknown"),net=label(c["connections"].get(k2,[])),width=width(p,m,c,k2),range=pinrange(c,k2),bits=c["connections"].get(k2,[])) for k2 in names]))

@@ -1,4 +1,4 @@
-/* Digital Canvas 0.4.6 — Modern EDA Workbench Design System */
+/* Digital Canvas 0.4.9 — Modern EDA Workbench Design System */
 :root {
   color-scheme: dark;
   --base: #0b0d13;
@@ -1194,6 +1194,7 @@ dialog.shortcut-dialog { width: min(720px, 94vw); }
 /* Editing modes switch hit regions, not geometry. */
 #canvas:not(.wire-mode) [data-wire-tap],
 #canvas:not(.select-mode) [data-route-hit],
+#canvas:not(.select-mode) [data-editor-junction-hit],
 #canvas:not(.select-mode) [data-offline-junction-hit],
 #canvas:not(.offline-arrange) [data-offline-junction-hit] { pointer-events: none; }
 #canvas.wire-mode [data-cell], #canvas.wire-mode [data-endpoint-key] { cursor: crosshair; }
@@ -1220,3 +1221,43 @@ dialog.shortcut-dialog { width: min(720px, 94vw); }
 
 /* These controls belong to offline KDB views only. */
 #offlineSaveDrawing[hidden], #offlineLoadDrawing[hidden], #offlineDrawingFile[hidden] { display: none !important; }
+
+/* Keep batch controls accessible at low display sizes and on large lists. */
+#createPortDialog { width:min(640px,94vw); }
+#createPortRows { display:grid; gap:6px; max-height:48vh; overflow-y:auto; margin-bottom:10px; }
+#createPortRows .port-entry { min-width:0; display:grid; grid-template-columns:minmax(96px,1.4fr) minmax(118px,1fr) minmax(62px,.54fr) auto; align-items:end; gap:8px; border:1px solid var(--edge); border-radius:7px; padding:4px 10px 9px; margin:0; }
+.port-entry legend { padding:0 5px; color:var(--muted); font-size:12px; }
+#createPortRows label { margin:0; min-width:0; }
+#createPortRows input,#createPortRows select { width:100%; box-sizing:border-box; }
+#createPortRows [aria-invalid="true"] { outline:2px solid var(--danger,currentColor); }
+@media(max-width:520px){ #createPortRows .port-entry { grid-template-columns:1fr 1fr; } }
+
+#canvas[data-tag-placement]:not(.pan), #canvas[data-tag-placement]:not(.pan) * { cursor: crosshair !important; }
+
+#canvas [data-open-wire] { pointer-events: none; }
+#canvas [data-open-wire-hit] { pointer-events: none; }
+#canvas.select-mode [data-open-wire-hit] { pointer-events: stroke; }
+
+/* Current-scope cell index. Scrolling this list leaves the inspector/camera in place. */
+.inspector-cells summary { cursor: pointer; font-weight: 600; margin-bottom: 7px; }
+#scopeCellQuery { width: 100%; margin: 0 0 5px; }
+#scopeCellRows { display: grid; align-content: start; gap: 2px; max-height: 176px; overflow: auto; }
+#scopeCellRows > button { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 5px; justify-items: start; padding: 2px 6px; min-height: 27px; text-align: left; }
+#scopeCellRows > button > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scopeCellRows > button > small { opacity: .8; }
+#scopeCellRows > button[aria-pressed="true"] { background: var(--selected); border-color: var(--accent); }
+#scopeCellNote { margin: 3px 0; }
+#scopeCellNote:empty { display: none; }
+
+.pair button:not(:first-child):not(:last-child) { border-radius: 0; }
+
+.verdi-live #exportV, .verdi-live #exportGates { display:none; }
+
+.export-drawer { position:fixed; z-index:500; width:min(410px,calc(100vw - 16px)); overflow:auto; padding:8px; box-sizing:border-box; border:1px solid var(--edge); border-radius:10px; background:var(--panel,#1b1e27); color:var(--text,#eee); box-shadow:0 8px 24px #0005; }
+.export-drawer[hidden], .export-drawer [hidden] { display:none!important; }
+.export-mode-list { display:flex; flex-wrap:wrap; gap:5px; }
+.export-mode-list button[aria-expanded="true"] { border-color:var(--accent); }
+.export-drawer-panel { border-top:1px solid var(--edge); margin-top:8px; padding:8px 4px 4px; }
+.export-drawer-panel h2 { margin:0 0 6px; font-size:14px; }
+.export-drawer-panel p { margin:6px 0; font-size:12px; overflow-wrap:anywhere; }
+.export-drawer-panel label { display:block; margin:6px 0; }
