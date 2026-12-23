@@ -33,16 +33,29 @@ def selected_bits(net, raw):
     return [data[len(data)-1-(i-offset) if upto else i-offset] for i in reversed(indices)],",".join(parts)
 
 def marker_label(r):
-    name=r["label"]; selection=r.get("selection")
+    name=r["label"] or "未命名线网"; selection=r.get("selection")
     if not selection:return name
     items=selection.split(",")
     if len(items)==1:return f"{name}[{items[0]}]"
     return "{"+",".join(f"{name}[{part}]" for part in items)+"}"
 
+def named_net(m,label):
+    if not isinstance(label,str):return None
+    return m["netnames"].get(label) or m["ports"].get(label)
+
+def backing_net(m,r):
+    if r["label"]:return named_net(m,r["label"])
+    return {"bits":r["wire_bits"]} if "wire_bits" in r else None
+
+def live_conductors(m):
+    return {v for rec in (*m["ports"].values(),*m["netnames"].values()) for v in rec["bits"] if type(v) is int} | {
+        v for c in m["cells"].values() for cb in c["connections"].values() for v in cb if type(v) is int}
+
 def bits(m,r):
     if r["kind"]=="tag":
-        net=m["netnames"].get(r["label"])
-        return selected_bits(net,r.get("selection"))[0] if r["width"] and net else []
+        net=backing_net(m,r)
+        try:return selected_bits(net,r.get("selection"))[0] if r["width"] and net else []
+        except ValueError:return []
     return [r["kind"][-1]]*r["width"]
 
 def epinfo(e,p,m,ep):
@@ -55,29 +68,41 @@ def epinfo(e,p,m,ep):
         if d in ("input","output"):return c["connections"].get(k,[]),e.width(p,m,c,k),d=="output"
     raise ValueError("请选择本层的明确驱动或接收端口")
 
-def record(e,m,kind,label,w,xy,selection=None):
-    if kind=="tag" and type(w)==int and w==0 and label=="" and selection is None:
-        return {"kind":"tag","label":"","width":0,"xy":e.visual_xy(xy),"ends":[]}
-    if type(w)!=int or not 1<=w<=4096 or kind not in ("tag","const0","const1"):raise ValueError("标记类型或位宽错误")
+def record(e,m,kind,label,w,xy,selection=None,wire=None,*,live=None):
+    pending=kind=="tag" and type(w)==int and w==0 and label=="" and selection is None and wire is None
+    if pending:return {"kind":"tag","label":"","width":0,"xy":e.visual_xy(xy),"ends":[]}
+    if kind not in ("tag","const0","const1"):raise ValueError("标记类型错误")
     if kind=="tag":
-        label=e.name(label)
-        if label not in m["netnames"]:raise ValueError("TAG 对应网络不存在")
-        if len(selected_bits(m["netnames"][label],selection)[0])!=w:
-            raise ValueError("TAG 位宽不符")
-    elif selection is not None:raise ValueError("仅 TAG 支持网络位选")
-    else:label="1'b"+kind[-1] if w==1 else ("%d × %s"%(w,kind[-1]))
+        if wire is not None:
+            if label!="" or not isinstance(wire,list) or not 1<=len(wire)<=4096 or any(type(v) is not int for v in wire) or len(set(wire))!=len(wire):
+                raise ValueError("无效的未命名线网引用")
+            if live is not None and not live.issuperset(wire):raise ValueError("TAG 对应的未命名线网已不存在")
+            net={"bits":wire}
+        else:
+            net=named_net(m,label)
+            if net is None:raise ValueError("TAG 只能绑定已有线网；请先创建网络，或在画布上点已有连线。")
+        vector,selection=selected_bits(net,selection)
+        if w is None:w=len(vector)
+        if type(w)!=int or w!=len(vector):raise ValueError("TAG 位宽不符")
+    elif selection is not None or wire is not None:raise ValueError("仅 TAG 支持网络位选")
+    if type(w)!=int or not 1<=w<=4096:raise ValueError("位宽应为 1–4096")
+    if kind!="tag":label="1'b"+kind[-1] if w==1 else ("%d × %s"%(w,kind[-1]))
     r={"kind":kind,"label":label,"width":w,"xy":e.visual_xy(xy),"ends":[]}
-    if selection is not None:r["selection"]=selected_bits(m["netnames"][label],selection)[1]
+    if selection is not None:r["selection"]=selection
+    if wire is not None:r["wire_bits"]=wire[:]
     return r
 
-def wire_label(e,p,m,mod,edge,preferred,selection=None):
-    """Bind a TAG to the exact ordered bits of a rendered complete wire."""
+def drawn_widths(e,p,m,mod):
+    edges,_=e.links(p,m)
+    _,drawn,_=render(e,p,m,mod,edges,[None]*len(edges),"")
+    return {(tuple(a),tuple(b)):w for a,b,w in drawn}
+
+def wire_bits(e,p,m,mod,edge,drawn=None):
+    """Get the exact ordered conductor vector of a rendered complete wire."""
     e.route_key(edge)
     pair=tuple(tuple(ep) for ep in edge)
     markers=p.get("net_markers",{}).get(mod,{})
-    edges,_=e.links(p,m)
-    _,drawn,_=render(e,p,m,mod,edges,[None]*len(edges),"")
-    width=next((w for a,b,w in drawn if (tuple(a),tuple(b))==pair),0)
+    width=(drawn if drawn is not None else drawn_widths(e,p,m,mod)).get(pair,0)
     def vector(ep):
         k,n,pin=ep
         if k=="p" and n==pin:
@@ -89,21 +114,29 @@ def wire_label(e,p,m,mod,edge,preferred,selection=None):
     a,b=(vector(ep) for ep in pair)
     if not 1<=width<=4096 or len(a)!=width or a!=b or not all(type(v) is int for v in a) or len(set(a))!=width:
         raise ValueError("只能绑定到本层完整、位序一致的普通线网")
-    nets=m["netnames"]
-    def compatible(n):
-        return isinstance(n,str) and len(n)<=200 and e.NAME.fullmatch(n) and n not in e._HDL_RESERVED and nets[n]["bits"]==a
-    if isinstance(preferred,str) and preferred in nets and compatible(preferred):
-        return preferred,width
-    if isinstance(preferred,str) and len(preferred)<=200 and e.NAME.fullmatch(preferred) and preferred not in e._HDL_RESERVED and preferred not in nets and m["ports"].get(preferred,{}).get("bits")==a:
-        nets[preferred]={"bits":list(a),"attributes":{},"hide_name":0,**{k:m["ports"][preferred][k] for k in ("offset","upto") if k in m["ports"][preferred]}}
-        return preferred,width
-    existing=next((n for n in nets if compatible(n) and (selection is None or (nets[n].get("offset",0)==0 and not nets[n].get("upto")))),None)
-    if existing is not None:return existing,width
-    # Unnamed/escaped HDL signals can still be tagged; alias the same bits, never allocate new bits.
-    i=1
-    while (label:="tag_net_"+str(i)) in nets or label in m["ports"]:i+=1
-    nets[label]={"bits":list(a),"attributes":{},"hide_name":0}
-    return label,width
+    return list(a)
+
+def stub_bits(e,p,m,mod,stub):
+    if not isinstance(stub,str):raise ValueError("无效的悬空线")
+    row=p.get("open_wires",{}).get(mod,{}).get(stub)
+    if not row:raise ValueError("悬空线不存在")
+    a,w,driver=epinfo(e,p,m,row["endpoint"])
+    if not driver or not 1<=len(a)<=4096 or len(a)!=w or not all(type(v) is int for v in a) or len(set(a))!=w:
+        raise ValueError("请选择有驱动且已绑定线网的完整悬空线")
+    return list(a)
+
+def from_wire(e,p,m,mod,o,xy):
+    if ("stub" in o)==("edge" in o):raise ValueError("请选择一根线绑定 TAG")
+    a=stub_bits(e,p,m,mod,o["stub"]) if "stub" in o else wire_bits(e,p,m,mod,o["edge"])
+    preferred=o.get("label"); selection=o.get("selection")
+    name=preferred if (named_net(m,preferred) or {}).get("bits")==a else None
+    if name is None:
+        existing=(n for n in dict.fromkeys((*m["netnames"],*m["ports"]))
+                  if named_net(m,n)["bits"]==a and not named_net(m,n).get("hide_name"))
+        name=next((n for n in existing if selection is None or (named_net(m,n).get("offset",0)==0 and not named_net(m,n).get("upto"))),None)
+    # Unnamed wires are referenced by conductor identity in the drawing only.
+    # Never create a net or a name in the electrical design to hold a TAG.
+    return record(e,m,"tag",name or "",None,xy,selection,None if name else a)
 
 def operation(e,p,m,mod,o):
     rs=p.setdefault("net_markers",{}).setdefault(mod,{})
@@ -112,32 +145,18 @@ def operation(e,p,m,mod,o):
         kind=o["kind"];xy=e.visual_xy(o["xy"]);selection=o.get("selection")
         pending=o.get("unbound") is True
         if pending:
-            if kind!="tag" or "edge" in o or "label" in o or "width" in o or selection is not None:
+            if kind!="tag" or "edge" in o or "stub" in o or "label" in o or "width" in o or selection is not None:
                 raise ValueError("未绑定 TAG 不接收线网、名称或位宽")
-            label,w="",0
-        elif "edge" in o:
-            if kind!="tag":raise ValueError("只能为导线添加 TAG")
-            label,w=wire_label(e,p,m,mod,o["edge"],o.get("label"),selection)
+            new=record(e,m,kind,"",0,xy)
+        elif "edge" in o or "stub" in o:
+            if kind!="tag":raise ValueError("请选择一根线添加 TAG")
+            new=from_wire(e,p,m,mod,o,xy)
         else:
-            w=o.get("width");label=o.get("label","")
-        if selection is not None:
-            if kind!="tag":raise ValueError("仅 TAG 支持网络位选")
-            net=m["netnames"].get(label) or m["ports"].get(label)
-            if not net:raise ValueError("请选择已存在的网络再做位选")
-            if label not in m["netnames"]:
-                m["netnames"][label]={**{key:net[key] for key in ("offset","upto") if key in net},"bits":list(net["bits"]),"attributes":{},"hide_name":0}
-            w=len(selected_bits(net,selection)[0])
-        if not pending and (type(w)!=int or not 1<=w<=4096):raise ValueError("位宽应为 1–4096")
-        if kind=="tag" and not pending:
-            label=e.name(label)
-            if label not in m["netnames"] and label in m["ports"]:
-                v=m["ports"][label]
-                m["netnames"][label]={**{key:v[key] for key in ("offset","upto") if key in v},"bits":list(v["bits"]),"attributes":{},"hide_name":0}
-            if label not in m["netnames"]:
-                start=e.index_bits(m);m["netnames"][label]={"bits":list(range(start,start+w)),"attributes":{},"hide_name":0}
+            width=o.get("width") if kind!="tag" or selection is None else None
+            new=record(e,m,kind,o.get("label",""),width,xy,selection)
         k=1
         while "@marker_"+str(k) in rs or "@marker_"+str(k) in m["ports"]:k+=1
-        rs["@marker_"+str(k)]=record(e,m,kind,label,w,xy,selection);return
+        rs["@marker_"+str(k)]=new;return
     if o["op"]=="orient_net_tag":
         mark=rs.get(o.get("marker"))
         if not mark or mark["kind"]!="tag":raise ValueError("请选择当前层级的 TAG")
@@ -149,13 +168,7 @@ def operation(e,p,m,mod,o):
         mark=rs.get(o.get("marker"))
         if not mark or mark["kind"]!="tag" or mark["width"]!=0 or mark["ends"]:
             raise ValueError("请选择当前层未绑定的 TAG")
-        selection=o.get("selection")
-        label,w=wire_label(e,p,m,mod,o["edge"],o.get("label"),selection)
-        if selection is not None:
-            bs,selection=selected_bits(m["netnames"][label],selection)
-            w=len(bs)
-        mark.update(label=label,width=w)
-        if selection is not None:mark["selection"]=selection
+        mark.update(from_wire(e,p,m,mod,o,mark["xy"]))
         return
     mark=o["marker"];r=rs[mark]
     if r["kind"]=="tag" and r["width"]==0:raise ValueError("请先把 TAG 绑定到完整线网")
@@ -184,6 +197,8 @@ def operation(e,p,m,mod,o):
             for rec in bucket.values():rec["bits"]=[mapping.get(v,v) for v in rec["bits"]]
         for c in m["cells"].values():
             for pin,cb in c["connections"].items():c["connections"][pin]=[mapping.get(v,v) for v in cb]
+        for q in rs.values():
+            if "wire_bits" in q:q["wire_bits"]=[mapping.get(v,v) for v in q["wire_bits"]]
     elif ep[0]=="c":
         if old and old!=bs:raise ValueError("该引脚已接入其他网络，请先断开")
         m["cells"][ep[1]]["connections"][ep[2]]=list(bs)
@@ -197,9 +212,11 @@ def load(e,p,raw):
         m=e.module(p,mod)
         if not isinstance(rs,dict) or len(rs)>2048:raise ValueError("无效标记数量")
         seen=set();out={}
+        live=live_conductors(m) if any(isinstance(v,dict) and "wire_bits" in v for v in rs.values()) else None
         for k,v in rs.items():
             if not ID.fullmatch(k) or k in m["ports"] or not isinstance(v,dict):raise ValueError("无效标记名称")
-            r=record(e,m,v["kind"],v["label"],v["width"],v["xy"],v.get("selection"))
+            if type(v.get("width")) is not int:raise ValueError("标记位宽无效")
+            r=record(e,m,v["kind"],v["label"],v["width"],v["xy"],v.get("selection"),v.get("wire_bits"),live=live)
             if "orientation" in v:
                 if r["kind"]!="tag":raise ValueError("仅 TAG 支持朝向")
                 direction=tag_orientation(v["orientation"])
@@ -215,12 +232,20 @@ def load(e,p,raw):
         p.setdefault("net_markers",{})[mod]=out
 
 def prune(e,p,m,mod):
-    for r in p.get("net_markers",{}).get(mod,{}).values():
+    rs=p.get("net_markers",{}).get(mod,{})
+    live=live_conductors(m) if any("wire_bits" in r for r in rs.values()) else set()
+    for r in rs.values():
+        bs=bits(m,r)
+        if r["kind"]=="tag" and r["width"] and (len(bs)!=r["width"] or
+                ("wire_bits" in r and (len(set(r["wire_bits"]))!=len(r["wire_bits"]) or not live.issuperset(r["wire_bits"])))):
+            r.update(label="",width=0,ends=[])
+            r.pop("wire_bits",None);r.pop("selection",None)
+            continue
         clean=[]
         for ep in r["ends"]:
             try:cb,_,_=epinfo(e,p,m,ep)
             except ValueError:continue
-            if cb==bits(m,r):clean.append(ep)
+            if cb==bs:clean.append(ep)
         r["ends"]=clean
 
 def render(e,p,m,mod,edges,sigs,focus):
@@ -237,6 +262,10 @@ def render(e,p,m,mod,edges,sigs,focus):
         if focus and not valid:continue
         ms.append(dict(name=k,marker=True,marker_kind=r["kind"],marker_label=marker_label(r),direction="input",width=r["width"],signal_id=sig,range=None,xy=r["xy"]))
         if r["kind"]=="tag":
+            net=backing_net(m,r)
+            all_bits=net["bits"] if net else []
+            ms[-1].update(tag_network=r["label"] or None, tag_selection=r.get("selection"),
+                          tag_network_id=".".join(map(str,sorted(set(all_bits)))) if all_bits and all(type(v) is int for v in all_bits) else None)
             ms[-1]["tag_orientation"]=r.get("orientation","right")
             if r["width"]==0:
                 ms[-1].update(tag_unbound=True,marker_label="TAG · 未绑定")

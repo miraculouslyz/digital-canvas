@@ -125,6 +125,8 @@ export function leadPoints(a, w, h) {
 
 export function pinPosition(c, p, i, side, rows) {
   const [w, h] = c.normalDim, [aw, ah] = c.dim;
+  const manual = c.pin_layout?.[p.name];
+  if (c.child && manual) { const [x,y]=edgePin(manual,aw,ah); return [x,y,manual.side]; }
   if (c.symbol?.placement === "exact") {
     const a = exactAnchor(c, p, i, side, rows), [x, y] = edgePin(a, w, h);
     return [x * aw / w, y * ah / h, a.side];
@@ -174,7 +176,11 @@ export function cellPins(c, rows) {
     placed.push(item); sideGroups[edge].push(item);
   });
   if (!rows.kind && !rows.op) {
+    // A top/bottom pin gets a readable label outside the module outline.
+    for (const edge of ["left","right"]) sideGroups[edge].sort((a,b)=>a.y-b.y);
     fitRectangularModulePins(c, sideGroups);
+    for(const edge of ["top","bottom"]) for(const item of sideGroups[edge])
+      item.label={dx:0,dy:edge==="top"?-13:22,anchor:"middle",drift:0,extent:item.w,halo:true,text:signalLabel(item.p.name,item.p)};
     return placed;
   }
   const [w] = c.dim, [nw] = c.normalDim, sx = w / nw;
@@ -388,7 +394,7 @@ export function buildLogicSymbol(c, selectedNow, rows, ctx) {
     });
     for (const pts of c.symbol.paths) g.append(sv("polyline", { "data-role": "symbol-body", points: pts.map(([a, b]) => (exact ? w * a / 100 : 27 + 1.16 * a) + "," + f(b)).join(" "), fill: "none", stroke: ink, "stroke-width": bodyStroke, "stroke-linejoin": "round" }));
   } else if (ice) {
-    const clock = left.findIndex(p => /^(CLK|CK|CLOCK|CP)$/i.test(p.name));
+    const clock = left.findIndex(p => /^(CLK|CK|CLOCK|CP)$/i.test(c.rtl_symbol?.pin_roles?.[p.name] ?? p.name));
     for (const [i, p] of left.entries()) {
       const cy = portY(c, p, i, 0, rows), marker = dffPinBubble(kind, c.rtl_symbol?.pin_roles?.[p.name] ?? p.name);
       g.append(wire("M0 " + cy + " H" + (marker ? 28 - 2*ffRadius : 28), { "data-pin-lead": p.name }));
@@ -509,6 +515,6 @@ export function buildModuleBox(c, on, ctx) {
     stroke: on ? paint("accent") : paint(c.child ? "moduleEdge" : "libraryEdge"),
     "stroke-width": strokeNumber(cellStroke(c) * (on ? 1.35 : 1)),
     "vector-effect": "non-scaling-stroke", "pointer-events": "all",
-    "data-hit": "cell", "data-role": "module-outline"
+    "data-hit": "cell", "data-role": "module-outline", ...(c.missing_definition?{"stroke-dasharray":"6 3","data-missing-definition":"yes"}:{})
   });
 }

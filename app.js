@@ -1,9 +1,13 @@
+import { mountDesktopExit } from "/ui/desktop-exit.js";
+import {nativeOpenAvailable,nativeSaveAvailable,readNativeProject,bindProjectFile,saveBoundProject,pickSaveAs,saveAsProject,requestWrite,assertUnchanged} from "/ui/project-file.js";
 import {mountReadability, globalNetIds, present as presentReading, labelBuses, moveBusMark, busMark} from "/ui/schematic-readability.js";
 import { mountInspectorPanel } from "/ui/inspector-panel.js";
+import { splitSignalTags } from "/ui/signal-tags.js";
+import { mountBusHub } from "/ui/bus-hub.js";
 import { mountTagPlacement } from "/ui/tag-placement.js";
 import { mountExportDrawer } from "/ui/export-drawer.js";
 import { mountLiveKdb } from "/ui/live-kdb.js";
-import {createPortManager} from '/ui/port-manager.js?v=0.5.3';
+import {createPortManager} from '/ui/port-manager.js?v=0.5.4';
 let portManager=null;
 import {appendWirePoint, rebaseBranch, cutBranch} from "/ui/manual-wire-drawing.js";
 import { createPictureWires } from "/ui/picture-wires.js";
@@ -96,6 +100,7 @@ reduced.addEventListener("change", updateMotion);
 updateMotion();
 
 // Core workbench state
+let projectIdentity="",projectFile=null;
 let s = null, rev = 0, mod = "", selected = "", mode = "pointer", draft = null, filter = "", focus = "";
 let drag = null, busy = false, spacePan = false;
 let canUndo = false, canRedo = false;
@@ -424,7 +429,7 @@ $("gridSnap").onchange = () => { snapGrid = $("gridSnap").checked; localStorage.
 
 // Left Activity Rail Tab Switching
 let activeRail = localStorage.getItem("dc-rail") || "hierarchy";
-let signalKindFilter = "all"; // "all" | "port" | "net"
+let signalKindFilter = "all"; // "all" | "port" | "net" | "tag"
 function setRailTab(tab) {
   if (tab !== "hierarchy" && tab !== "library") tab = "hierarchy";
   if (liveKdbMode && tab === "library") tab = "hierarchy";
@@ -494,7 +499,7 @@ function updateHistoryButtons() {
   $("redoCanvas").disabled = liveKdbMode || !canRedo;
 }
 async function api(path, b, signal) {
-  if (editorParked() && b !== undefined) throw Error("请先切换至编辑工程。");
+  if (editorParked() && b !== undefined && path!=="project-save-original") throw Error("请先切换至编辑工程。");
   if (largeEditorOverview() && b !== undefined && ["ops", "undo", "redo", "source-models", "layout"].includes(path))
     throw Error("大图预览只读，请先打开局部邻域再编辑。");
   if (liveKdbMode && !["verdi-live/status", "verdi-live/open", "verdi-live/scope", "verdi-live/focus"].includes(path))
@@ -1022,6 +1027,23 @@ function wireHitKeys(e) {
     const row=el.closest?.("[data-route-hit],[data-wire-tap],[data-route]");
     return row?.dataset.routeHit ?? row?.dataset.wireTap ?? row?.dataset.route;
   }).filter(Boolean))];
+}
+function pickTagWire(e) {
+  const hits=wireHitKeys(e).map(k=>renderedEdges.get(k)).filter(r=>r && !r.pathEl.dataset.pictureHidden);
+  const open=e.target.closest?.("[data-open-wire-hit],[data-open-end]");
+  if (open) {
+    const stub=open.dataset.openWireHit??open.dataset.openEnd;
+    const info=openWireEndpoint(stub), a=info?.anchor, netMeta=openWireNet(info);
+    if (!a?.source || a.marker || !netMeta.id || !(netMeta.width>0)
+      || !Array.isArray(a.bits) || a.bits.length!==netMeta.width || new Set(a.bits).size!==a.bits.length
+      || hits.some(r=>r.netMeta?.id!==netMeta.id)) return null;
+    const path=canvas.querySelector('[data-open-wire="'+CSS.escape(stub)+'"]');
+    if (!path) return null;
+    return {binding:{stub},w:netMeta.width,netMeta,pathEl:path};
+  }
+  const r=hits[0];
+  if (!r?.netMeta?.id || !r.netMeta.whole || r.blocked || hits.some(other=>other.netMeta?.id!==r.netMeta.id)) return null;
+  return {...r,binding:{edge:[r.a,r.b]}};
 }
 function ambiguousWireHit(keys, candidate, xy, distance, tie) {
   const selected=junctionTargets.get(candidate);
@@ -1688,7 +1710,7 @@ function sketch(options) {
     mx = Math.max(mx, x + c.dim[0] + 165); my = Math.max(my, y + c.dim[1] + 40);
     pinsByCell.set(c, arranged);
     for (const { p, x: px, y: py, edge, label } of arranged) {
-      points.set(idKey("c", c.name, p.name), [x + px, Number((y + py).toFixed(6)), { ...p, label, side: edge, shape: kind, kind: "cell", cell: c.name, ownerCaption: c.scopeCaption || c.name, pin: p.name, source: p.direction === "output", target: p.direction !== "output" }]);
+      points.set(idKey("c", c.name, p.name), [x + px, Number((y + py).toFixed(6)), { ...p, label, side: edge, shape: kind, kind: "cell", cell: c.name, ownerCaption: c.scopeCaption || c.name, pin: p.name, source: p.direction === "output", target: p.direction !== "output" && p.direction !== "unknown" }]);
     }
   }
   let il = 0, ir = 0;
@@ -1697,7 +1719,7 @@ function sketch(options) {
     const [x, row] = p.xy ?? [side ? mx - 116 : 119, 58 + 29 * index], y = Number(row.toFixed(6));
     p.drawXY = [x, y];
     my = Math.max(my, y + 46);
-    points.set(idKey("p", p.name, p.name), [x, y, { ...p, kind: "port", source: !p.tag_unbound && !side, target: !p.tag_unbound && (!!side || p.marker_kind === "tag"), net: p.tag_unbound ? "" : p.marker_label || p.name, width: p.width, range: p.range, direction: p.direction }]);
+    points.set(idKey("p", p.name, p.name), [x, y, { ...p, kind: "port", source: !p.tag_unbound && !side && p.direction!=="unknown", target: !p.tag_unbound && p.direction!=="unknown" && (!!side || p.marker_kind === "tag"), net: p.tag_unbound ? "" : p.marker_label || p.name, width: p.width, range: p.range, direction: p.direction }]);
   }
   for (const k of ["0", "1", "x", "z"]) if (s.edges.some(e => e[0][0] === "k" && e[0][1] === k)) {
     const y = 68 + 29 * il++;
@@ -2076,7 +2098,7 @@ function sketch(options) {
       }
     } else {
       const unnamedRTL = liveKdbMode && c.verdi_kind === "npiNlRTLInst";
-      const brief = c.scopeCaption || c.name;
+      const brief = c.bus_hub && !c.display_alias ? "集线器 · "+c.name : c.scopeCaption || c.name;
       const label = fitModuleLabel(brief, "", w - 16);
       if (label) g.append(txt(x + 8, y + 17, label, { fill: paint("title"), "font-size": 12, "font-weight": 600, "data-role": "instance-label", "pointer-events": liveKdbMode ? "none" : "all" }));
     }
@@ -2453,6 +2475,18 @@ function updateSelectionPill() {
   pill.replaceChildren();
   delete pill.dataset.guide;
 
+  if (hubTool.session) {
+    const row = hubTool.session;
+    const title=txtHtml("span","集线器 · "+row.width+" 位"); title.className="pill-tag";
+    const hint=txtHtml("span",row.phase==="place" ? "点空白处放置" : row.mapping || "先点最高位的线网，再依次选择");
+    hint.className="pill-hint"; hint.title=row.mapping;
+    const place=btn(row.phase==="place"?"继续选线":"放置",()=>hubTool.arm(row.phase==="place"?"pick":"place"));
+    place.disabled=row.inputs.length<2;
+    const undo=btn("少选一根",hubTool.pop); undo.disabled=!row.inputs.length||row.phase!=="pick";
+    pill.dataset.guide="true"; pill.append(title,hint,undo,place,btn("取消 (Esc)",hubTool.cancel));
+    pill.hidden=false;dockDrag.sync();return;
+  }
+
   // Case 0a: Active TAG placement / wire-binding guidance
   if (tagTool.tagPlacement) {
     pill.dataset.guide = "true";
@@ -2579,6 +2613,7 @@ canvas.addEventListener("contextmenu", e => {
     inspector(); refreshVisualStates();
     const items = [];
     if (canvasChildTarget(c)) items.push({ label: "进入子模块", icon: "cube", shortcut: "E", onClick: () => drill(c) });
+    if (!liveKdbMode && !s.verdi_snapshot && c.child) items.push({ label: "编辑模块引脚…", icon: "settings", onClick: () => openModuleInterface(c.type) });
     if (!liveKdbMode) items.push({ label: "分屏查看源码", icon: "split", onClick: () => showView("split") });
     items.push({ label: "高亮关联网络", icon: "wire", onClick: () => { $("netQuery").value = name; applyFilter(); } });
     if (!liveKdbMode) items.push({ label: "打开局部邻域", icon: "focus", onClick: () => { focus = name; $("netQuery").value = name; doLoad(mod, true); } });
@@ -2650,7 +2685,7 @@ canvas.addEventListener("contextmenu", e => {
   const items = [];
   if (!liveKdbMode && !s.verdi_snapshot) {
     items.push({ label: "在此添加端口…", icon: "port", shortcut: "P", onClick: () => openPortDialog() });
-    if (canvasClipboard) items.push({ label: "粘贴到此处", icon: "copy", shortcut: "Ctrl+V", onClick: () => pasteCanvasSelection(p) });
+    items.push({ label: "粘贴到此处", icon: "copy", shortcut: "Ctrl+V", onClick: () => pasteCanvasSelection(p) });
     items.push({ label: "自动布局", icon: "layout", onClick: () => $("layout").click() });
     items.push({ sep: true });
   }
@@ -2772,67 +2807,97 @@ function chooseFigure(kind) {
   status("拖动画出" + FIGURE_NAMES[kind] + "，或单击放置默认大小");
   inspector(); rebuildOverlay(); refreshVisualStates(); canvas.focus({preventScroll:true});
 }
+let copyPending = null;
+let pasteInFlight = false;
+let lastProjectPaste = null;
 function copyCanvasSelection() {
-  if (arrangedKeys.size && !s.verdi_snapshot) {
+  if (!s || busy || drag || s.verdi_snapshot) return false;
+  const figure=s.figures[selectedFigure], cell=s.cells.find(c=>c.name===selected);
+  if (liveKdbMode) {
+    if (!figure || !canArrangeOffline()) return false;
+    canvasClipboard={kind:"figure",data:structuredClone(figure),count:0};
+    status("已复制" + FIGURE_NAMES[figure.kind]); return true;
+  }
+  let payload, label;
+  if (arrangedKeys.size) {
     const cells=arrangementObjects();
-    if (cells.some(o=>o.kind!=="cell")) {status("批量复制只支持实例，请取消选中的端口或标注。",true); return false;}
-    const clip={kind:"group", mod, cells, count:0};canvasClipboard=clip;
-    clip.ready=api("copy-cells",{module:mod,cells:cells.map(o=>o.name),revision:rev})
-      .then(r=>r.token).catch(e=>{if(canvasClipboard===clip)canvasClipboard=null;status(e.message,true);return null;});
-    status("已选 "+cells.length+" 个实例待粘贴 · 仅保留组内连接");return true;
-  }
-  const figure = s.figures[selectedFigure], c = s.cells.find(c => c.name === selected);
-  if (figure) {
-    canvasClipboard = { kind: "figure", data: structuredClone(figure), count: 0 };
-    status("已复制" + FIGURE_NAMES[figure.kind], false, { tone: "info", timeout: 1800 }); return true;
-  }
-  if (c && !s.verdi_snapshot) {
-    canvasClipboard = { kind: "cell", type: c.type, name: c.name, xy: c.xy.slice(), geometry: c.geometry && { ...c.geometry }, count: 0 };
-    status("已复制实例 " + c.name + "（粘贴后引脚未连接）", false, { tone: "info", timeout: 2200 }); return true;
-  }
-  return false;
+    if (!cells.length || cells.some(o=>o.kind!=="cell")) {
+      status("批量复制只支持实例，请取消选中的端口或标注。",true); return false;
+    }
+    payload={cells:cells.map(o=>o.name),positions:cells.map(o=>[o.x,o.y])};
+    label=cells.length+" 个实例 · 仅保留组内连接";
+  } else if (figure) {
+    payload={figure:selectedFigure}; label=FIGURE_NAMES[figure.kind];
+  } else if (cell) {
+    payload={cells:[cell.name],positions:[cell.xy.slice()]}; label="实例 "+cell.name;
+  } else return false;
+  const request=api("copy-cells",{module:mod,revision:rev,...payload});
+  const tracked=request.then(meta=>{
+    if(copyPending===tracked){
+      canvasClipboard={...meta,count:0};
+      status("已复制 "+label+" · 可在其他工程窗口粘贴");
+    }
+    return meta;
+  },err=>{if(copyPending===tracked)status(err.message,true);return null;})
+    .finally(()=>{if(copyPending===tracked)copyPending=null;});
+  copyPending=tracked;
+  return true;
 }
 async function pasteCanvasSelection(atPoint = null) {
-  const clip = canvasClipboard;
-  if (!clip || busy || drag || (liveKdbMode && (!canArrangeOffline() || clip.kind!=="figure"))) return;
+  if (pasteInFlight || !s || busy || drag || s.verdi_snapshot || editorParked()) return;
+  if (liveKdbMode && !canArrangeOffline()) return;
+  const scope=mod, revision=rev;
+  let clip=canvasClipboard, same=false;
+  if (!liveKdbMode) {
+    pasteInFlight=true;
+    try {
+      const meta=copyPending ? await copyPending : await api("clipboard");
+      if (!meta?.kind) { status("Canvas 剪贴板为空。请先复制实例或标注。"); return; }
+      if (scope!==mod || revision!==rev || busy || drag || editorParked()) return;
+      same=canvasClipboard?.token===meta.token && canvasClipboard.module===mod;
+      const previousCount=lastProjectPaste?.token===meta.token && lastProjectPaste.mod===mod ?
+        lastProjectPaste.count : 0;
+      clip={...meta,count:same ? canvasClipboard.count : previousCount};
+    } catch(err) {status(err.message,true);return;}
+    finally {pasteInFlight=false;}
+  }
+  if (!clip || (liveKdbMode && clip.kind!=="figure")) return;
   arrangedKeys.clear(); selectedPort = "";
-  const offset = (snapGrid ? gridStep * Math.max(1, Math.ceil(24 / gridStep)) : 24) * ((clip.count % 8) + 1);
-  const shifted = n => locate(n + offset);
-  const targetX = atPoint ? locate(atPoint.x) : null, targetY = atPoint ? locate(atPoint.y) : null;
-  const previous = { selected, selectedFigure, selectedRoute, focus, filter, query: $("netQuery").value };
-  let rows = [], success = "";
-  if (clip.kind === "figure") {
-    const id = "figure_" + crypto.randomUUID().replaceAll("-", "");
-    selected = ""; selectedRoute = null; selectedFigure = id;
-    rows = [{ op: "annotation", id, value: { ...clip.data, x: targetX ?? shifted(clip.data.x), y: targetY ?? shifted(clip.data.y) } }];
-    success = "已粘贴" + FIGURE_NAMES[clip.data.kind];
+  const offset=(snapGrid ? gridStep * Math.max(1, Math.ceil(24/gridStep)) : 24) * ((clip.count%8)+1);
+  const shifted=n=>locate(n+offset), [cx,cy]=editorViewportPlacement();
+  const repeat=clip.count ? offset- (snapGrid ? gridStep*Math.max(1,Math.ceil(24/gridStep)) : 24) : 0;
+  const previous={selected,selectedFigure,selectedRoute,focus,filter,query:$("netQuery").value};
+  let rows=[], success="";
+  if (clip.kind==="figure") {
+    const id="figure_"+crypto.randomUUID().replaceAll("-","");
+    const [ox,oy]=liveKdbMode?[clip.data.x,clip.data.y]:clip.xy;
+    const x=atPoint?locate(atPoint.x):(same||liveKdbMode?shifted(ox):locate(cx+repeat));
+    const y=atPoint?locate(atPoint.y):(same||liveKdbMode?shifted(oy):locate(cy+repeat));
+    selected=""; selectedRoute=null; selectedFigure=id;
+    rows=[liveKdbMode ? {op:"annotation",id,value:{...clip.data,x,y}} :
+                         {op:"paste_figure",id,x,y,token:clip.token}];
+    success="已粘贴标注";
   } else if (clip.kind==="group") {
-    if (clip.mod!==mod || s.verdi_snapshot) {status("请在复制实例的模块内粘贴。",true);return;}
-    const token=await clip.ready;if(!token || busy)return;
-    const used=new Set(s.cells.map(c=>c.name)), minX=Math.min(...clip.cells.map(o=>o.x)), minY=Math.min(...clip.cells.map(o=>o.y));
+    const used=new Set(s.cells.map(c=>c.name));
+    const minX=Math.min(...clip.cells.map(o=>o.x)), minY=Math.min(...clip.cells.map(o=>o.y));
+    const maxX=Math.max(...clip.cells.map(o=>o.x)), maxY=Math.max(...clip.cells.map(o=>o.y));
+    const dx=atPoint?locate(atPoint.x)-minX:same?offset:cx+repeat-(minX+maxX)/2;
+    const dy=atPoint?locate(atPoint.y)-minY:same?offset:cy+repeat-(minY+maxY)/2;
     const targets=clip.cells.map(o=>{
       let base=(/^[A-Za-z_]/.test(o.name)?o.name:"u_"+o.name).replace(/[^A-Za-z0-9_$]/g,"_").slice(0,200)+"_copy";
       if(s.total_cells>s.cells.length)base+="_"+crypto.randomUUID().slice(0,8);
       let n=base,j=1;while(used.has(n))n=base+(++j);used.add(n);
-      return {name:n,x:o.x+(targetX==null?offset:targetX-minX),y:o.y+(targetY==null?offset:targetY-minY)};
+      return {name:n,x:locate(o.x+dx),y:locate(o.y+dy)};
     });
-    selected=selectedFigure="";selectedRoute=null;
-    rows=[{op:"paste_cells",targets,token}];success="已粘贴 "+targets.length+" 个实例 · 未连接原网络";
-  } else {
-    if (s.verdi_snapshot || !s.types.includes(clip.type)) { status("当前模块不能放置这个实例。", true); return; }
-    const prefix = (/^[A-Za-z_]/.test(clip.name) ? clip.name : "u_" + clip.name).replace(/[^A-Za-z0-9_$]/g, "_").slice(0, 220) + "_copy";
-    const taken = new Set(s.cells.map(c => c.name)); let i = 1, name = prefix;
-    if (s.total_cells > s.cells.length) name = prefix + "_" + crypto.randomUUID().slice(0, 8);
-    else while (taken.has(name)) name = prefix + (++i);
-    selected = name; selectedFigure = ""; selectedRoute = null;
-    rows = [{ op: "cell", name, type: clip.type, x: targetX ?? shifted(clip.xy[0]), y: targetY ?? shifted(clip.xy[1]) }];
-    if (clip.geometry) rows.push({ op: "resize_cell", cell: name, ...clip.geometry });
-    if (focus) { focus = s.total_cells >= 600 ? name : ""; filter = ""; $("netQuery").value = focus; }
-    success = "已粘贴 " + name + " · 引脚未连接";
-  }
+    selected=targets.length===1?targets[0].name:"";selectedFigure="";selectedRoute=null;
+    rows=[{op:"paste_cells",targets,token:clip.token}];
+    success="已粘贴 "+targets.length+" 个实例 · 只保留组内连接";
+  } else return;
   setMode("pointer");
-  if (await ops(rows)) { clip.count++;
-    if(clip.kind==="group"){for(const t of rows[0].targets)arrangedKeys.set(arrangementKey("cell",t.name),["cell",t.name]);inspector();refreshVisualStates();}
+  if (await ops(rows)) {
+    if (liveKdbMode || same) { clip.count++; canvasClipboard=clip; }
+    else { lastProjectPaste={token:clip.token,mod:scope,count:clip.count+1}; }
+    if(clip.kind==="group" && rows[0].targets.length>1){for(const t of rows[0].targets)arrangedKeys.set(arrangementKey("cell",t.name),["cell",t.name]);inspector();refreshVisualStates();}
     status(success + " · rev " + rev, false, { tone: "success", timeout: 2200 }); }
   else {
     const message = $("status").textContent;
@@ -3376,6 +3441,7 @@ async function doLoad(target, reset = false, path = undefined, visualRevision = 
   if (liveKdbMode) return;
   selectedOpenWire="";
   clearTagPlacement();
+  hubTool.clear();
   cancelJunctionDrag();
   cancelRouteDrag();
   cancelWireEndpoint();
@@ -3402,6 +3468,11 @@ async function doLoad(target, reset = false, path = undefined, visualRevision = 
         if (seq !== navSeq) return;
         if (!current || current.module !== next) activeInstance = null;
       }
+    }
+    if(projectIdentity!==info.project_id){
+      projectIdentity=info.project_id;
+      if(projectFile?.projectId!==projectIdentity)projectFile=null;
+      updateProjectFileCaption();
     }
     topName = info.top; nativeKdb = info.kdb_direct; rev = info.revision; mod = next;
     $("title").textContent = mod;
@@ -3479,13 +3550,38 @@ function toggleSignalHiddenByName(name) {
   status((show ? "已显示 " : "已隐藏 ") + name + " · 不改连接", false, { tone: "info", timeout: 2000 });
 }
 
+function signalMarkerRow(mark) {
+  const name=mark.marker_label||mark.name;
+  const b=btn("",()=>{
+    arrangedKeys.clear();selected=selectedFigure="";selectedRoute=null;selectedPort=mark.name;
+    signalVisibilitySelection=mark.tag_network ? {module:mod,name:mark.tag_network} : null;
+    $("netQuery").value=mark.tag_network ?? "";
+    applyFilter();inspector();
+  });
+  b.className="port-row signal-marker-row";
+  b.dataset.signalMarker=mark.name;
+  b.title=mark.tag_unbound?"未绑定 · 不占用网络":mark.tag_network?"所属网络："+mark.tag_network:"仅在画布显示的标记";
+  const text=txtHtml("span",mark.marker_kind==="tag"?"TAG":"常量");
+  const value=txtHtml("b",name);
+  b.append(text,value,txtHtml("small",mark.width ? mark.width+"b" : "未绑定"));
+  return b;
+}
+function nestSignalMarkers(row,name,tags,search) {
+  const marks=tags.byName.get(name)?.filter(tags.markMatches) ?? [];
+  if (!marks.length) return row;
+  const host=txtHtml("div","");host.className="signal-tag-group";
+  const group=document.createElement("details");group.className="signal-attached-tags";group.open=!!search;
+  group.append(txtHtml("summary","TAG × "+marks.length),...marks.map(signalMarkerRow));
+  host.append(row,group);return host;
+}
 function renderPortAndNetLists() {
   if (!s) return;
   const sigQuery = ($("signalFilter")?.value || "").trim().toLowerCase();
   const hidden = hiddenSignalsByModule.get(mod);
-  const showPorts = signalKindFilter !== "net";
-  const showNets = signalKindFilter !== "port";
-  const filteredPorts = showPorts ? s.ports.filter(p => !p.tag_unbound && (!sigQuery || p.name.toLowerCase().includes(sigQuery))) : [];
+  const tags=splitSignalTags(s,sigQuery);
+  const showPorts = ["all","port"].includes(signalKindFilter);
+  const showNets = ["all","net"].includes(signalKindFilter);
+  const filteredPorts=showPorts?tags.ports.filter(tags.signalMatches):[];
   $("ports").hidden = !showPorts;
   $("ports").replaceChildren(...filteredPorts.map(p => {
     const wrap = document.createElement("div"); wrap.className = "port-item";
@@ -3497,7 +3593,7 @@ function renderPortAndNetLists() {
     });
     d.className = "port-row"; d.dataset.dir = p.direction; d.dataset.net = p.name.toLowerCase(); d.dataset.signalName = p.name; d.title = "高亮 " + p.name;
     const x = document.createElement("span"), bits = document.createElement("small");
-    x.textContent = p.direction === "input" ? "IN" : p.direction === "output" ? "OUT" : "IO";
+    x.textContent = p.direction === "input" ? "IN" : p.direction === "output" ? "OUT" : p.direction==="unknown"?"?":"IO";
     bits.textContent = p.width + "b"; bits.dataset.signalWidth = bits.textContent;
     d.append(x, p.name, bits);
     const isHid = Boolean(hidden?.has(p.name));
@@ -3505,18 +3601,22 @@ function renderPortAndNetLists() {
     eye.className = "icon-only eye-btn"; eye.dataset.hidden = String(isHid);
     iconButton(eye, isHid ? "eyeOff" : "eye", isHid ? "显示 " + p.name : "隐藏 " + p.name);
     wrap.append(d, eye);
-    return wrap;
+    return nestSignalMarkers(wrap,p.name,tags,sigQuery);
   }));
   $("signalNets").hidden = !showNets;
-  const matchedNetCount = showNets ? renderSignalNets() : 0;
+  const matchedNetCount = showNets ? renderSignalNets(tags,sigQuery) : 0;
   if (sigQuery && matchedNetCount > 0) $("signalNets").open = true;
+  const loose=(signalKindFilter==="tag"?tags.marks:signalKindFilter==="all"?tags.loose:[]).filter(tags.markMatches);
+  $("signalMarks").hidden=!loose.length;
+  $("signalMarkCount").textContent=(signalKindFilter==="tag"?"全部标记":"未归入命名网络的标记")+"（"+loose.length+"）";
+  $("signalMarkRows").replaceChildren(...loose.map(signalMarkerRow));
   const emptyEl = $("signalEmptyMatch");
   if (emptyEl) {
-    const totalShown = filteredPorts.length + matchedNetCount;
+    const totalShown = filteredPorts.length + matchedNetCount + loose.length;
     emptyEl.hidden = !(totalShown === 0 && (sigQuery || s.ports.length || s.nets.length));
     emptyEl.textContent = sigQuery
       ? `「${s.module || mod}」中无匹配 “${$("signalFilter").value.trim()}” 的信号`
-      : signalKindFilter === "port" ? "本层暂无端口" : signalKindFilter === "net" ? "本层暂无内部网络" : "本层暂无信号";
+      : signalKindFilter === "port" ? "本层暂无端口" : signalKindFilter === "net" ? "本层暂无内部网络" : signalKindFilter === "tag" ? "本层暂无标记" : "本层暂无信号";
   }
   syncSignalVisibility();
 }
@@ -3535,7 +3635,7 @@ for (const b of document.querySelectorAll(".sig-tab[data-sig-kind]")) {
 
 function paintScopeData(reset, liveReport = null, savedCamera = null) {
   queueMicrotask(()=>portManager?.scopeChanged());
-  $("counts").textContent = s.cells.length + (s.focus ? "/" + s.total_cells : "") + " 实例 · " + s.ports.filter(p=>!p.tag_unbound).length + " 端口" + (s.omitted_neighbors ? " · 已截断 " + s.omitted_neighbors : "");
+  $("counts").textContent = s.cells.length + (s.focus ? "/" + s.total_cells : "") + " 实例 · " + s.ports.filter(p=>!p.marker).length + " 端口" + (s.omitted_neighbors ? " · 已截断 " + s.omitted_neighbors : "");
   $("nets").replaceChildren(...s.nets.map(n => new Option(n.name + " (" + n.width + " bit)", n.name)));
   const scopeTag = $("signalScopeTag");
   if (scopeTag) {
@@ -3544,17 +3644,18 @@ function paintScopeData(reset, liveReport = null, savedCamera = null) {
     scopeTag.title = "当前显示模块：" + scopeName;
   }
   const badge = $("signalRailBadge");
-  const totalSigs = s.ports.filter(p => !p.tag_unbound).length + s.nets.filter(n => !s.ports.some(p => p.name === n.name)).length;
+  const baseSignals=splitSignalTags(s);
+  const totalSigs=baseSignals.ports.length+baseSignals.nets.length;
   badge.textContent = totalSigs > 99 ? "99+" : String(totalSigs);
   badge.hidden = totalSigs === 0;
   const directions = { input: 0, output: 0, inout: 0 };
-  for (const p of s.ports) if (!p.tag_unbound && Object.hasOwn(directions, p.direction)) directions[p.direction]++;
+  for (const p of baseSignals.ports) if (Object.hasOwn(directions, p.direction)) directions[p.direction]++;
   $("portCount").textContent = [["input", "入"], ["output", "出"], ["inout", "双向"]].filter(([dir]) => directions[dir]).map(([dir, l]) => l + " " + directions[dir]).join(" · ");
   renderPortAndNetLists();
 
   $("diagnostic").replaceChildren();
   syncVerilogExportButton();
-  for (const k of ["wire", "addPort", "addPortToolbar", "placeTag", "addNet"]) $(k).disabled = s.verdi_snapshot;
+  for (const k of ["wire", "addPort", "addPortToolbar", "placeTag", "placeBusHub", "addNet"]) $(k).disabled = s.verdi_snapshot;
   if (s.verdi_snapshot && mode === "wire") setMode("pointer");
   if (liveReport?.hierarchy_only === true) {
     $("diagnostic").append(txtHtml("p", "当前层只读浏览：未生成连线图，因此没有可供核对的本层连线省略统计。"));
@@ -3581,6 +3682,8 @@ function paintScopeData(reset, liveReport = null, savedCamera = null) {
     const p = document.createElement("p"); p.className = "warn"; p.textContent = "Verdi RTL 快照 · 未绘制连接 " + s.snapshot_omissions + " 处；不用于还原 Verilog。";
     $("diagnostic").append(p, btn("查看导入报告", async () => { try { const x = await api("verdi-report"); download("verdi-report.json", JSON.stringify(x, null, 2), "application/json"); } catch (e) { status(e.message, true); } }));
   }
+  if(s.missing_definition){const x=txtHtml("div","RTL 定义缺失：这里只显示接口占位。右键模块编辑引脚，或通过「RTL 填充」导入真实定义。");x.className="warn";$("diagnostic").append(x);}
+  if(s.missing_definitions?.length){const x=txtHtml("div","缺少子模块 RTL："+s.missing_definitions.slice(0,12).join("、"));x.className="warn";$("diagnostic").append(x);}
   s.unknown.slice(0, 15).forEach(n => { const x = document.createElement("div"); x.className = "warn"; x.textContent = "未解析引脚方向：" + n; $("diagnostic").append(x); });
   $("empty").hidden = Boolean(s.cells.length || s.ports.length || Object.keys(s.figures).length || figureTool);
   // A fresh SVG grid must be initialized, but not with the outgoing scope's
@@ -3868,6 +3971,7 @@ function setMode(m) {
   closeWireSlice();
   selectedOpenWire="";
   clearTagPlacement();
+  hubTool.clear();
   cancelJunctionDrag();
   cancelRouteDrag();
   cancelWireEndpoint();
@@ -4050,7 +4154,20 @@ $("layout").onclick = async () => {
     status(reset ? "已布局并重新自动走线 · rev " + rev : count ? "已布局 · 手动走线保留 · rev " + rev : "已布局 · rev " + rev, false, { tone: "success", actionLabel: "撤销", onAction: undoCanvas });
   }
 };
-import {mountShellUI} from "/ui/editable-shell.js?v=0.5.3";
+import {mountShellUI} from "/ui/editable-shell.js?v=0.5.4";
+import {editModuleInterface} from "/ui/module-interface.js";
+async function openModuleInterface(target){
+  if(busy||liveKdbMode||s?.verdi_snapshot)return;
+  const start={rev,mod};
+  try{
+    const data=await api("module-interface?"+new URLSearchParams({module:target}));
+    if(start.rev!==rev||start.mod!==mod||data.revision!==rev)return;
+    editModuleInterface(data,async pins=>{
+      if(start.rev!==rev||start.mod!==mod)throw Error("工程已更改，请重新打开引脚编辑");
+      return ops([{op:"edit_module_interface",target,pins}]);
+    });
+  }catch(err){status(err.message,true);}
+}
 mountShellUI({ops, context:()=>({mod,rev,editable:!!s&&!busy&&!liveKdbMode&&!s.verdi_snapshot&&!largeEditorOverview(),center:editorViewportPlacement()}),notify:(t)=>status(t,true)});
 $("addModule").onclick = async () => {
   const name = await uiPrompt("输入新建子模块的 Verilog 标识符名称：", "", { title: "新建子模块", placeholder: "例如 alu_core" });
@@ -4085,7 +4202,7 @@ $("renameCellGroup").onclick = async () => {
 };
 
 const tagTool = mountTagPlacement({
-  $, liveKdbMode, editorParked, canvas, arrangedKeys, locate, paint, txt, status, pt, wireHitKeys,
+  $, liveKdbMode, editorParked, canvas, arrangedKeys, locate, paint, txt, status, pt, pickTagWire,
   largeEditorOverview, refreshVisualStates, updateSelectionPill,
   inspector: inspectorPanel.inspector, ops, undoCanvas, setMode,
   state: {
@@ -4108,13 +4225,18 @@ const tagTool = mountTagPlacement({
   },
 });
 const { clearTagPlacement, startTagPlacement } = tagTool;
+const hubTool=mountBusHub({
+  button:$("placeBusHub"), canvas, pick:pickTagWire, setMode, status, refresh:updateSelectionPill, ops,
+  point:e=>{const p=pt(e);return [locate(p.x),locate(p.y)];},
+  state:()=>({module:mod,revision:rev,spacePan,editable:!!s&&!liveKdbMode&&!s.verdi_snapshot&&!editorParked()&&shownView!=="source"&&!largeEditorOverview()&&!busy&&!drag}),
+});
 
 // Port & Net Creation Dialogs
 // A batch is one revision. Build port definitions before TAGs, but keep visual positions
 // in input order: a TAG may refer to a port declared farther down the same dialog.
 const portRows=$("createPortRows"), portTemplate=portRows.firstElementChild.cloneNode(true), maxPortRows=64;
 const portField=(row,key)=>row.querySelector('[data-port-field="'+key+'"]');
-const isNetMarker=kind=>["tag","const0","const1"].includes(kind);
+const isNetMarker=kind=>["tag","tag_new","const0","const1"].includes(kind);
 function syncPortRows() {
   Array.from(portRows.children).forEach((row,i)=>{
     row.querySelector("legend").textContent="第 "+(i+1)+" 行";
@@ -4129,10 +4251,9 @@ function syncPortRows() {
 function syncPortKind(row) {
   const kind=portField(row,"kind").value, field=portField(row,"name"), constant=kind==="const0"||kind==="const1";
   field.disabled=constant;field.required=!constant;
-  field.placeholder=kind==="tag"?"例如 enable 或 data[7:4]":constant?"无需命名":"例如 data_i";
-  const sliced=kind==="tag"&&field.value.includes("[");
-  portField(row,"width").disabled=sliced;
-  portField(row,"width").title=sliced?"位宽由 TAG 位选决定":"";
+  field.placeholder=kind==="tag"?"已有网络，如 data[7:4]":kind==="tag_new"?"输入新网络名":constant?"无需命名":"例如 data_i";
+  portField(row,"width").disabled=kind==="tag";
+  portField(row,"width").title=kind==="tag"?"位宽取自已有网络或当前位选":"";
 
 }
 function clearPortErrors() {
@@ -4173,8 +4294,8 @@ $("createPortForm").onsubmit = async e=>{
     const part=kind==="tag"&&text.match(/^([A-Za-z_][A-Za-z0-9_$]*)\[([\d:,-\s]+)\]$/);
     const n=part?part[1]:text, selection=part?part[2]:null;
     if(!["const0","const1"].includes(kind)&&!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(n))return fail(row,i,"name",kind==="tag"?"请输入网络名或位选，例如 data[7:4] 或 data[7,2,0]。":"请输入合法的 Verilog 标识符。");
-    if(!selection&&(!Number.isInteger(w)||w<1||w>4096))return fail(row,i,"width","位宽应为 1–4096 之间的整数。");
-    if(!isNetMarker(kind)){
+    if(kind!=="tag"&&(!Number.isInteger(w)||w<1||w>4096))return fail(row,i,"width","位宽应为 1–4096 之间的整数。");
+    if(!isNetMarker(kind)||kind==="tag_new"){
       if(widths.has(n))return fail(row,i,"name","已有同名端口或网络，或与本批其他端口重名。");
       widths.set(n,w);
     }
@@ -4185,11 +4306,10 @@ $("createPortForm").onsubmit = async e=>{
   for(const {row,i,kind,n,w,selection} of specs){
     const xy=[x,firstY+i*step];
     if(isNetMarker(kind)){
-      if(kind==="tag"&&selection===null){
-        if(widths.has(n)&&widths.get(n)!==w)return fail(row,i,"width","TAG 位宽与同名网络不一致。");
-        widths.set(n,w);
-      }
-      marks.push({op:"add_net_marker",kind,label:n,width:w,xy,...(selection===null?{}:{selection})});
+      if(kind==="tag"&&!widths.has(n))return fail(row,i,"name","这个网络不存在。请选择已有网络，或明确选择“新建网络并放置 TAG”。");
+      if(kind==="tag_new")defs.push({op:"net",name:n,width:w});
+      marks.push({op:"add_net_marker",kind:kind==="tag_new"?"tag":kind,label:n,
+        ...(kind==="tag"?{}:{width:w}),xy,...(selection===null?{}:{selection})});
     }else defs.push({op:"port",name:n,width:w,direction:kind},{op:"move_port",port:n,x,y:xy[1]});
   }
   const oldMarks=new Set(s.ports.filter(p=>p.marker).map(p=>p.name)),submit=form.querySelector('[type="submit"]');
@@ -4205,11 +4325,9 @@ $("createPortForm").onsubmit = async e=>{
 };
 
 let preferredSignalNet = "";
-function renderSignalNets() {
-  const sigQuery = ($("signalFilter")?.value || "").trim().toLowerCase();
-  const ports = new Set(s.ports.map(p => p.name));
+function renderSignalNets(tags, sigQuery) {
   const hidden = hiddenSignalsByModule.get(mod);
-  const nets = s.nets.filter(n => !ports.has(n.name) && (!sigQuery || n.name.toLowerCase().includes(sigQuery)));
+  const nets=tags.nets.filter(tags.signalMatches);
   const preferred = nets.find(n => n.name === preferredSignalNet);
   const visible = (preferred ? [preferred, ...nets.filter(n => n !== preferred)] : nets).slice(0, 140);
   $("signalNetCount").textContent = "内部网络（" + nets.length + "）";
@@ -4232,7 +4350,7 @@ function renderSignalNets() {
     eye.className = "icon-only eye-btn"; eye.dataset.hidden = String(isHid);
     iconButton(eye, isHid ? "eyeOff" : "eye", isHid ? "显示 " + name : "隐藏 " + name);
     wrap.append(b, eye);
-    return wrap;
+    return nestSignalMarkers(wrap,name,tags,sigQuery);
   });
   if (nets.length > visible.length) rows.push(txtHtml("small", "仅显示前 140 条；请用上方搜索框筛选。"));
   $("signalNetRows").replaceChildren(...rows);
@@ -4270,7 +4388,7 @@ function hiddenSignalMatches(hidden, expression) {
 function syncSignalVisibility() {
   const hidden = hiddenSignalsByModule.get(mod), count = hidden?.size ?? 0;
   const selectedName = signalVisibilitySelection?.module === mod ? signalVisibilitySelection.name : null;
-  const selectedExists = !!selectedName && !!s && (s.ports.some(p => p.name === selectedName) || s.nets.some(n => n.name === selectedName));
+  const selectedExists = !!selectedName && !!s && (s.ports.some(p => !p.marker && p.name === selectedName) || s.nets.some(n => n.name === selectedName));
   $("toggleSignalVisibility").disabled = !selectedExists;
   const selHidden = Boolean(hidden?.has(selectedName));
   iconButton($("toggleSignalVisibility"), selHidden ? "eye" : "eyeOff", selHidden ? "显示所选信号" : "隐藏所选信号");
@@ -4278,6 +4396,8 @@ function syncSignalVisibility() {
   const hint = $("signalVisibilityInfo");
   hint.hidden = !count;
   hint.textContent = count ? `已隐藏 ${count} 个信号 · 仅影响当前模块显示` : "";
+  for (const row of document.querySelectorAll("[data-signal-marker]"))
+    row.setAttribute("aria-pressed",String(row.dataset.signalMarker===selectedPort));
   for (const row of document.querySelectorAll("[data-signal-name]")) {
     const name = row.dataset.signalName, hide = !!hidden?.has(name);
     row.dataset.signalHidden = String(hide);
@@ -4646,6 +4766,7 @@ document.addEventListener("keydown", e => {
   // Fixed Escape cancellation
   if (key === "escape") {
     e.preventDefault();
+    if (hubTool.session) {hubTool.cancel();return;}
     if (clearTagPlacement()) {status("已取消放置 TAG");return;}
     if (cancelJunctionDrag()) {status("已取消移动分支接点");return;}
     if (cancelWireEndpoint()) {status("已取消移动连线端点");return;}
@@ -4665,7 +4786,8 @@ document.addEventListener("keydown", e => {
     return;
   }
 
-  if (mapped === "save") { e.preventDefault(); openProjectSaveDialog(); return; }
+  if (mapped === "save") { e.preventDefault(); saveProject(); return; }
+  if (!mapped && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && key==="s") {e.preventDefault();openProjectSaveDialog();return;}
   if (!s || shownView === "source" || drag || busy) return;
 
   // Ctrl+Shift+Z extra alias for redo
@@ -4677,7 +4799,7 @@ document.addEventListener("keydown", e => {
     undo: () => { if (!e.repeat) undoCanvas(); },
     redo: () => { if (!e.repeat) redoCanvas(); },
     copy: () => { if (!e.repeat && document.getSelection()?.isCollapsed !== false) copyCanvasSelection(); },
-    paste: () => { if (!e.repeat && canvasClipboard) pasteCanvasSelection(); },
+    paste: () => { if (!e.repeat) pasteCanvasSelection(); },
     mark: () => { if (mode === "pointer" && (selectedRoute || selectedOpenWire) && !e.repeat) changeWireMark(true); },
     unmark: () => { if (mode === "pointer" && (selectedRoute || selectedOpenWire) && !e.repeat) changeWireMark(false); },
     pointer: () => setMode("pointer"),
@@ -4715,31 +4837,87 @@ function download(file, data, type) {
   const a = document.createElement("a"); a.href = url; a.download = file; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function openProjectSaveDialog() {
+function updateProjectFileCaption(){
+  const b=$("save");
+  if(!b)return;
+  b.title=projectFile?"保存到 "+projectFile.name+" (Ctrl+S)":"保存工程 (Ctrl+S，需要选择目标文件)";
+}
+async function currentProjectData(include,id){
+  const info=await api("meta");
+  if(info.project_id!==id||info.revision!==rev)throw Error("工程在其他窗口已更改，请刷新后再保存。");
+  const data=await api("project-export"+(include?"?include_source=1":""));
+  const after=await api("meta");
+  if(after.project_id!==id||after.revision!==data.revision||data.revision!==rev)throw Error("导出过程中工程发生变化，请重新保存。");
+  return data;
+}
+function originalDirty(){return !!(projectFile&&projectFile.projectId===projectIdentity&&projectFile.savedRevision!==rev);}
+async function writeCurrentOriginal(){
+  if(!projectFile||projectFile.projectId!==projectIdentity)throw Error("未关联原文件，请另存为或重新打开工程。");
+  const binding=projectFile;
+  if(binding.kind==="local"){
+    const info=await api("meta");
+    if(info.project_id!==binding.projectId||info.revision!==rev)throw Error("工程在其他窗口已更改，请刷新后再保存。");
+    const saved=await api("project-save-original",{revision:rev,project_id:binding.projectId});
+    projectFile={...binding,savedRevision:saved.revision};
+  }else projectFile=await saveBoundProject(binding,currentProjectData);
+  updateProjectFileCaption();
+  return projectFile;
+}
+async function saveProject(){
+  if(liveKdbMode||!s||busy)return;
+  if(!projectFile){openProjectSaveDialog();return;}
+  if(drag||draft||draftFigure){status("请先完成当前绘制操作再保存",true);return;}
+  busy=true;
+  try{const saved=await writeCurrentOriginal();status("已保存至原文件："+saved.name,false,{tone:"success"});}
+  catch(err){
+    if(err.name==="AbortError")status("已取消保存");
+    else {status(err.message,true);openProjectSaveDialog(err.message);}
+  }finally{busy=false;}
+}
+function openProjectSaveDialog(message="") {
   if (liveKdbMode || !s) return;
-  $("includeProjectSource").checked = false;
-  $("projectSaveError").hidden = true;
-  $("projectSaveError").textContent = "";
+  $("includeProjectSource").checked = projectFile?.includeSource??false;
+  $("projectFileDestination").textContent=projectFile?"另存为新文件；原文件 "+projectFile.name+" 不会被自动覆盖。":"保存工程文件（首次保存或未授权原文件）。";
+  $("projectSaveError").hidden = !message;
+  $("projectSaveError").textContent = message;
   if (!$("projectSaveDialog").open) $("projectSaveDialog").showModal();
   $("downloadProject").focus();
 }
-$("save").onclick = openProjectSaveDialog;
+$("save").onclick = saveProject;
+$("saveAsProject").onclick=()=>openProjectSaveDialog();
 $("cancelProjectSave").onclick = () => $("projectSaveDialog").close();
 $("projectSaveForm").onsubmit = async e => {
   e.preventDefault();
   const btnEl = $("downloadProject"), errEl = $("projectSaveError");
-  if (btnEl.disabled) return;
+  if (btnEl.disabled||busy) return;
   const include = $("includeProjectSource").checked;
   btnEl.disabled = true; errEl.hidden = true;
   try {
-    const data = await api("project-export" + (include ? "?include_source=1" : ""));
-    download((s?.top || mod) + ".canvas.json", JSON.stringify(data, null, 2), "application/json");
-    $("projectSaveDialog").close();
-    showToast(include ? "工程副本已下载（含关联源码）" : "工程副本已下载（仅含结构与布局）", { tone: "success", timeout: 2400 });
+    busy=true;
+    const filename=(s?.top||mod)+".canvas.json",id=projectIdentity;
+    let handle=null;
+    if(nativeSaveAvailable()){
+      try{handle=await pickSaveAs(filename);}
+      catch(err){if(err.name==="AbortError")return;if(err.name!=="SecurityError"&&err.name!=="NotSupportedError")throw err;}
+    }
+    if(handle){
+      await requestWrite(handle);
+      if(projectFile?.handle&&await handle.isSameEntry?.(projectFile.handle))await assertUnchanged(projectFile);
+      const data=await currentProjectData(include,id);
+      projectFile=await saveAsProject(handle,data,id,include);
+      updateProjectFileCaption();
+      $("projectSaveDialog").close();
+      status("已保存："+projectFile.name,false,{tone:"success"});
+    }else{
+      const data=await currentProjectData(include,id);
+      download(filename,JSON.stringify(data,null,2),"application/json");
+      $("projectSaveDialog").close();
+      showToast("已下载工程副本，当前保存目标未切换。",{tone:"success",timeout:4200});
+    }
   } catch (err) {
     errEl.textContent = err.message; errEl.hidden = false;
     status(err.message, true);
-  } finally { btnEl.disabled = false; }
+  } finally { busy=false;btnEl.disabled = false; }
 };
 const exportDrawer = mountExportDrawer({
   palette: INKS,
@@ -4755,7 +4933,7 @@ const exportDrawer = mountExportDrawer({
 });
 const { syncVerilogExportButton } = exportDrawer;
 
-async function replace(which, p = {}, onError = null) {
+async function replace(which, p = {}, onError = null, openedFile = null) {
   if (liveKdbMode || busy) return; busy = true; status("处理中…");
   try {
     const a = await api(which, { ...p, revision: rev });
@@ -4766,7 +4944,12 @@ async function replace(which, p = {}, onError = null) {
     if ($("verdiDialog").open) $("verdiDialog").close();
     treeCache.clear(); openBranches.clear(); openBranches.add("[]"); showCounts.clear();
     await doLoad(a.top, true, []);
-    if (s) status("已打开 " + a.top + " · rev " + rev, false, { tone: "success" });
+    if(which==="project"&&(openedFile||a.local_file)&&projectIdentity===a.project_id){
+      projectFile=a.local_file?{kind:"local",name:a.local_file.name,includeSource:a.local_file.include_source,projectId:projectIdentity,savedRevision:a.revision}:bindProjectFile(openedFile,projectIdentity,a.revision);
+      updateProjectFileCaption();
+    }
+    if (s) status(which === "import-merge" ? "已合并至 " + a.top + " · 新增/填充 " + a.added_modules.length + " 个定义 · 保留 " + a.reused_modules.length + " 个已有定义 · rev " + rev : "已打开 " + a.top + " · rev " + rev, false, { tone: "success" });
+    return true;
   } catch (e) {
     if (onError) onError(e);
     else { status(e.message, true); if ($("importDialog").open || $("verdiDialog").open) uiAlert(e.message, { title: "导入失败" }); }
@@ -4774,7 +4957,7 @@ async function replace(which, p = {}, onError = null) {
 }
 async function okReplace() {
   if (!s?.cells.length && !s?.ports.length && rev === 0) return true;
-  return uiConfirm("替换当前工程？如需保留，请先保存工程副本。", { title: "替换当前工程", okText: "继续替换", danger: true });
+  return uiConfirm(originalDirty()?"当前工程尚未写回原文件。替换会解除关联，请先保存或确认继续替换。":"替换当前工程？如需保留，请先保存工程副本。", { title: "替换当前工程", okText: "继续替换", danger: true });
 }
 $("demo").onclick = async () => { if (await okReplace()) replace("example"); };
 $("startDemo").onclick = $("demo").onclick;
@@ -4857,7 +5040,7 @@ function chosenSplitModel(cell) {
 }
 function showView(view) {
   if (view === "split") sourceOverride = chosenSplitModel(s?.cells.find(c => c.name === selected));
-  if (view === "source") clearTagPlacement();
+  if (view === "source") {clearTagPlacement(); hubTool.clear();}
   shownView = view;
   document.querySelector("main").dataset.view = view;
   $("sourcePanel").hidden = view === "schematic";
@@ -4946,7 +5129,7 @@ $("modelLibraryForm").onsubmit = async e => {
 };
 
 const importPicks = { hdl: [], lib: [] };
-let importSession = 0;
+let importSession = 0, pickedNativeProject=null;
 const importError = document.createElement("section"), importErrorMessage = txtHtml("p", "");
 importError.id = "importError"; importError.className = "warn"; importError.hidden = true; importError.setAttribute("role", "alert");
 const importErrorDetails = document.createElement("details"), importErrorLog = txtHtml("pre", "");
@@ -4996,9 +5179,29 @@ for (const [kind, clear] of [["hdl", "clearHdl"], ["lib", "clearLib"]]) {
   $(clear).onclick = () => { clearImportError(); importPicks[kind] = []; renderImportPicks(kind); };
 }
 function resetImportPicks() {
-  importSession++; clearImportError(); $("importForm").reset(); $("submitImport").disabled = false;
+  importSession++; pickedNativeProject=null;$("nativeProjectPicked").textContent="";clearImportError(); $("importForm").reset(); $("submitImport").disabled = false;
   for (const kind of ["hdl", "lib"]) { importPicks[kind] = []; renderImportPicks(kind); }
 }
+$("openNativeProject").hidden=!nativeOpenAvailable();
+$("projectCompatibility").open=!nativeOpenAvailable();
+$("openNativeProject").onclick=async()=>{
+  const session=importSession;
+  try{
+    const picked=await readNativeProject();
+    if(!picked||session!==importSession||!$("importDialog").open)return;
+    pickedNativeProject=picked;
+    $("jsonFile").value="";$("localProjectPath").value="";
+    $("nativeProjectPicked").textContent="已选择："+picked.file.name+"（Canvas 工程可写回原文件）";
+    clearImportError();
+  }catch(err){
+    if(err.name!=="AbortError"&&session===importSession){
+      $("projectCompatibility").open=true;
+      $("nativeProjectPicked").textContent="无法使用原文件选择器："+err.message+"。可用下面的兼容模式。";
+    }
+  }
+};
+$("localProjectPath").oninput=()=>{if($("localProjectPath").value.trim()){pickedNativeProject=null;$("jsonFile").value="";$("nativeProjectPicked").textContent="";}};
+$("jsonFile").onchange=()=>{$("localProjectPath").value="";pickedNativeProject=null;$("nativeProjectPicked").textContent=$("jsonFile").files[0]?"兼容导入：保存时需要另存为。":"";};
 $("import").onclick = () => { resetImportPicks(); $("importDialog").showModal(); };
 $("closeImport").onclick = () => $("importDialog").close();
 $("importDialog").addEventListener("close", () => { if (!$("importDialog").open) resetImportPicks(); });
@@ -5008,19 +5211,26 @@ $("importForm").onsubmit = async e => {
   const session = importSession, current = () => session === importSession && $("importDialog").open;
   clearImportError(); submit.disabled = true;
   try {
-    const j = $("jsonFile").files[0], top = $("topName").value.trim();
+    const native=pickedNativeProject,j=native?.file||$("jsonFile").files[0], localPath=$("localProjectPath").value.trim(), top = $("topName").value.trim();
     const hdls = importPicks.hdl.slice(), libs = importPicks.lib.slice();
+    if(localPath){
+      if(j||hdls.length||libs.length)throw Error("请选择一种导入方式。");
+      if(current()&&await okReplace()&&current())await replace("project",{local_path:localPath},x=>{if(current())showImportError(x);});
+      return;
+    }
     if (j) {
       if (hdls.length || libs.length) throw Error("请选择 JSON 或 Verilog/Liberty，不要同时选择。");
-      const project = JSON.parse(await j.text());
-      if (current()) await replace("project", { project, top }, x => { if (current()) showImportError(x); });
+      const project = native?.project??JSON.parse(await j.text());
+      if (current() && await okReplace() && current()) await replace("project", { project, top }, x => { if (current()) showImportError(x); },native);
       return;
     }
     if (!hdls.length) throw Error("请至少添加一个 Verilog / SystemVerilog 文件。");
     const files = [...hdls, ...libs];
     if (files.reduce((a, f) => a + f.size, 0) > 60 * 1024 * 1024) throw Error("输入文件总量上限约 60 MiB");
     const texts = await Promise.all(files.map(f => f.text()));
-    if (current()) await replace("import", { sources: texts.slice(0, hdls.length), libs: texts.slice(hdls.length), source_names: hdls.map(f => f.webkitRelativePath || f.name), lib_info: libs.map(f => ({file: f.webkitRelativePath || f.name})), top }, x => { if (current()) showImportError(x, hdls, libs); });
+    const mode = $("rtlImportMode").value;
+    if (mode === "replace" && !(await okReplace())) return;
+    if (current()) await replace(mode === "replace" ? "import" : "import-merge", { sources: texts.slice(0, hdls.length), libs: texts.slice(hdls.length), source_names: hdls.map(f => f.webkitRelativePath || f.name), lib_info: libs.map(f => ({file: f.webkitRelativePath || f.name})), top }, x => { if (current()) showImportError(x, hdls, libs); });
   } catch (x) { if (current()) showImportError(x); }
   finally { if (session === importSession) submit.disabled = false; }
 };
@@ -5106,7 +5316,16 @@ function hierarchicalNode(item, path, depth) {
   if (activeInstance !== null && branchKey(activeInstance) === key) label.setAttribute("aria-current", "location");
   label.title = [topName, ...path].join(".") + " : " + item.module;
   if (item.recursive) { label.disabled = true; label.title += "（递归例化）"; }
-  if (!isRoot) { const tag = document.createElement("small"); tag.className = "hierarchy-def"; tag.textContent = item.module; label.append(tag); }
+  if (!isRoot) { const tag = document.createElement("small"); tag.className = "hierarchy-def"; tag.textContent = item.module + (item.missing_definition ? " · 缺 RTL" : ""); label.append(tag); }
+  if(item.missing_definition)label.title+="（RTL 定义缺失，方向待确认）";
+  row.addEventListener("contextmenu",e=>{
+    if(liveKdbMode||s?.verdi_snapshot||busy)return;
+    e.preventDefault(); e.stopPropagation();
+    openContextMenu({x:e.clientX,y:e.clientY,title:item.name+" · "+item.module,items:[
+      {label:"打开模块定义",icon:"cube",onClick:()=>navigate(item.module,path)},
+      {label:"编辑模块引脚…",icon:"settings",onClick:()=>openModuleInterface(item.module)}
+    ]});
+  });
   row.append(label); node.append(row); return node;
 }
 function paintHierarchy(remember) {
@@ -5236,7 +5455,8 @@ const commandPalette = createCommandPalette({
         { label: "添加内部网络", sub: "Net", run: () => $("addNet").click() },
         { label: "撤销上一步", sub: "Ctrl+Z", run: () => undoCanvas() },
         { label: "重做", sub: "Ctrl+Y", run: () => redoCanvas() },
-        { label: "保存工程 JSON 副本", sub: "Ctrl+S", run: () => $("save").click() },
+        { label: "保存工程", sub: "Ctrl+S", run: () => $("save").click() },
+        { label: "工程另存为", sub: "Ctrl+Shift+S", run: () => $("saveAsProject").click() },
         { label: "导出通用门级网表 (.gates.v)", sub: "Export", run: () => $("exportGates").click() },
         { label: "导出 Verilog (.v)", sub: "Export", run: () => $("exportV").click() },
         { label: "导入 Verilog / Liberty / JSON", sub: "Import", run: () => $("import").click() },
@@ -5337,15 +5557,30 @@ function restoreDrawingState(geometry) {
   for (const k of ["cells","ports"]) if (state[k]) state[k]=new Map(state[k]);
   return state;
 }
+const savedDesktopDrawings = new WeakMap();
+function drawingSnapshot() {
+  const context=liveKdb.liveContext;
+  if (!context?.offline || !context.fingerprint) return null;
+  const scopes=Object.create(null);
+  for (const [key,visual] of offlineDrawingStates.get(context) ?? []) scopes[key]={geometry:drawingWireState(visual)};
+  for (const [key,picture] of pictureWires.exportDrawing(context)) (scopes[key] ??= {}).picture=picture;
+  return {context, scopes, marks:bookmarks.exportDrawing()};
+}
+function drawingSignature(row) {
+  return JSON.stringify([row.scopes,row.marks]);
+}
+function encodedCurrentDrawing(row) {
+  if (!row || !offlineDrawingReady()) throw Error("图稿正在加载或拖动，请完成操作再保存。");
+  const text=encodeDrawing(row.context.fingerprint, row.scopes, row.marks);
+  if (new Blob([text]).size > OFFLINE_DRAWING_MAX_BYTES) throw Error("图稿超过 16 MiB，未保存。");
+  return text;
+}
 $("offlineSaveDrawing").onclick=() => {
   if (!offlineDrawingReady()) return;
   try {
-    const scopes=Object.create(null);
-    for (const [key,visual] of offlineDrawingStates.get(liveKdb.liveContext) ?? []) scopes[key]={geometry:drawingWireState(visual)};
-    for (const [key,picture] of pictureWires.exportDrawing(liveKdb.liveContext)) (scopes[key] ??= {}).picture=picture;
-    const text=encodeDrawing(liveKdb.liveContext.fingerprint, scopes, bookmarks.exportDrawing());
-    if (new Blob([text]).size > OFFLINE_DRAWING_MAX_BYTES) throw Error("图稿超过 16 MiB，未导出。");
+    const row=drawingSnapshot(), text=encodedCurrentDrawing(row);
     download("Digital-Canvas.canvas-drawing.json",text,"application/json");
+    savedDesktopDrawings.set(row.context,drawingSignature(row));
     status("图稿已保存 · 不包含 RTL 或 KDB 文件");
   } catch (error) { status("无法保存图稿：" + error.message,true); }
 };
@@ -5383,6 +5618,7 @@ $("offlineDrawingFile").onchange=async () => {
       liveGeometryHistory={past:[],future:[]};
       selectedFigure=""; paintLiveGeometry(); rememberLiveGeometry(); sketch(); inspector();
     }
+    savedDesktopDrawings.set(context,drawingSignature(drawingSnapshot()));
     status("已载入图稿 · 原始 KDB 和网表未改动");
   } catch (error) { status("未载入图稿：" + error.message,true); }
   finally { offlineDrawingReading=false; syncOfflineArrange(); }
@@ -6033,8 +6269,8 @@ function renderLiveFallback(report, view, entries) {
 // Bootstrap
 if (liveKdbMode) {
   document.body.classList.add("verdi-live");
-  document.title = "Digital Canvas 0.5.3 · Verdi KDB 实时";
-  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.5.3");
+  document.title = "Digital Canvas 0.5.4 · Verdi KDB 实时";
+  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.5.4");
   $("changeLiveKdb").hidden = $("liveTreeHelp").hidden = false;
   $("empty").hidden = true; $("title").textContent = "Verdi KDB 实时"; $("hierarchy").textContent = "尚未打开 KDB。";
   renderBreadcrumbs();
@@ -6102,3 +6338,20 @@ canvas.addEventListener('dblclick',e=>{
   if(await ops([port?{op:'rename_port',port:old,name}:{op:'rename_cell',cell:old,name}]))dlg.close();else out.textContent='未重命名，请查看底部报错消息。';
  };
 },true);
+
+// The outer tab checks every loaded project and isolated Verdi frame before exiting.
+window.digitalCanvasExitState = () => {
+  let row, dirty=false;
+  if(liveKdbMode){
+    try {
+      row=drawingSnapshot();
+      if(row) dirty=drawingSignature(row)!==(savedDesktopDrawings.get(row.context)??"[{},[]]");
+    } catch {dirty=true;}
+  }
+  return {
+    busy:!!(busy||offlineDrawingReading||liveKdb.livePending||liveKdb.pickerBusy),
+    incomplete:!!(drag||draft||draftFigure||document.querySelector("dialog[open]:not(#desktopExitDialog)")),
+    dirty, projectDirty:!liveKdbMode&&originalDirty(), saveOriginal:()=>writeCurrentOriginal(), drawing:()=>encodedCurrentDrawing(row)
+  };
+};
+mountDesktopExit();

@@ -1,4 +1,4 @@
-import argparse, copy, json, os, re, shutil, tempfile, threading
+import argparse, copy, io, json, os, re, shutil, tempfile, threading, zipfile
 from contextlib import contextmanager
 from time import monotonic
 from uuid import uuid4
@@ -8,6 +8,7 @@ from urllib.parse import urlparse, parse_qs
 import engine as e
 import verdi_bridge as vb
 from verdi_live import LiveService, LiveError
+from project_clipboard import Clipboard, apply as paste_project_clip
 
 ROOT=Path(__file__).resolve().parent
 def atomic(path,data):
@@ -19,12 +20,15 @@ def atomic(path,data):
     finally:
         if os.path.exists(f.name):os.unlink(f.name)
 
-def _project_handler(path, port, offline_kdb=None):
+def _project_handler(path, port, offline_kdb=None, clipboard=None):
     lock=threading.RLock()
     p=json.loads(path.read_text(encoding="utf-8")) if path.exists() else e.blank()
-    clipboard={}  # Single ephemeral fragment; never persist or include in exports.
+    if not p.get("verdi_connectivity_pilot"):e.mi.hydrate(e,p["design"]["modules"])
+    if clipboard is None:clipboard=Clipboard()
     history=[]
     redo_history=[]
+    project_id=uuid4().hex
+    local_binding=None
     kdb_exporting=threading.BoundedSemaphore(1)
     from offline_kdb import OfflineUploads
     uploaded_snapshots=OfflineUploads()
@@ -36,7 +40,7 @@ def _project_handler(path, port, offline_kdb=None):
     state_size=path.stat().st_size if path.exists() else len(json.dumps(p).encode())
     history_limit=32
     history_budget=32*1024*1024
-    reversible={"/api/ops","/api/source-models"}
+    reversible={"/api/ops","/api/source-models","/api/import-merge","/api/import","/api/project"}
     class Handler(BaseHTTPRequestHandler):
         def send(self,data,code=200,kind="application/json",*,workspace_frame=False):
             if isinstance(data,(dict,list)):data=json.dumps(data,ensure_ascii=False).encode()
@@ -71,9 +75,13 @@ def _project_handler(path, port, offline_kdb=None):
                         return self.send(candidate.read_bytes(),kind=typ)
                     return self.send({"error":"Not found"},404)
                 with lock:
+                    if u.path=="/api/clipboard":return self.send(clipboard.status())
                     if u.path=="/api/project":return self.send(p)
                     if u.path=="/api/project-export":
                         return self.send(e.project_download(p,a.get("include_source")==["1"]))
+                    if u.path=="/api/module-interface":
+                        import module_interface
+                        return self.send(module_interface.info(e,p,a.get("module",[p["top"]])[0]))
                     if u.path=="/api/cell-replacement":
                         import cell_replacement
                         return self.send(cell_replacement.options(e,p,a.get("module",[p["top"]])[0],a.get("cell",[""])[0]))
@@ -90,7 +98,7 @@ def _project_handler(path, port, offline_kdb=None):
                     if u.path=="/api/manager/checks":
                         import manager_checks
                         return self.send(manager_checks.check_scope(p,a.get("module",[p["top"]])[0]))
-                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.5.3"})
+                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"project_id":project_id,"modules":[k for k,v in p["design"]["modules"].items() if e.design_module(v)],"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.5.4"})
                     if u.path=="/api/view":
                         try:
                             return self.send(e.view(p,a.get("module",[p["top"]])[0],a.get("focus",[""])[0],full=a.get("full")==["1"]))
@@ -113,6 +121,7 @@ def _project_handler(path, port, offline_kdb=None):
                 self.send(e.create_export(q))
             except (ValueError,TypeError,KeyError,OSError) as ex:self.send({"error":str(ex)},400)
         def do_POST(self):
+            nonlocal local_binding
             nonlocal p
             if not self.local():return
             try:
@@ -173,35 +182,43 @@ def _project_handler(path, port, offline_kdb=None):
                     except LiveError as ex:return self.send({"error":str(ex)},ex.status)
                 b=json.loads(self.rfile.read(size))
                 def commit(q):
-                    nonlocal p,state_size
+                    nonlocal p,state_size,project_id,local_binding
                     if b.get("revision")!=p["revision"]:raise ValueError("项目已更新，请刷新画布后重试")
                     q["revision"]=p["revision"]+1
                     encoded=json.dumps(q,ensure_ascii=False,separators=(",",":")).encode("utf-8")
+                    # Keep one recoverable copy even when the previous
+                    # project exceeds the memory-based undo budget.
+                    if self.path in ("/api/import","/api/project"):
+                        backup=path.with_name(path.stem+".before-import.canvas.json")
+                        atomic(backup,json.dumps(p,ensure_ascii=False,separators=(",",":")).encode("utf-8"))
                     atomic(path,encoded)
+                    previous_id=project_id
                     if self.path=="/api/undo":
+                        project_id=history[-1][2]
                         history.pop()
                         if state_size<=history_budget:
-                            redo_history.append((p,state_size))
-                            while len(redo_history)>history_limit or sum(n for _,n in redo_history)>history_budget:
+                            redo_history.append((p,state_size,previous_id))
+                            while len(redo_history)>history_limit or sum(n for _,n,_ in redo_history)>history_budget:
                                 redo_history.pop(0)
                     elif self.path=="/api/redo":
+                        project_id=redo_history[-1][2]
                         redo_history.pop()
                         if state_size<=history_budget:
-                            history.append((p,state_size))
-                            while len(history)>history_limit or sum(n for _,n in history)>history_budget:
+                            history.append((p,state_size,previous_id))
+                            while len(history)>history_limit or sum(n for _,n,_ in history)>history_budget:
                                 history.pop(0)
                     elif self.path in reversible and state_size<=history_budget:
                         redo_history.clear()
-                        history.append((p,state_size))
-                        while len(history)>history_limit or sum(n for _,n in history)>history_budget:
+                        history.append((p,state_size,previous_id))
+                        while len(history)>history_limit or sum(n for _,n,_ in history)>history_budget:
                             history.pop(0)
                     else:
                         # Importing or replacing the whole project starts a fresh history.
                         history.clear()
                         redo_history.clear()
-                    if self.path in ("/api/undo","/api/redo") or (self.path=="/api/ops" and any(o.get("op")=="rename_module" for o in b["ops"])):
-                        # Captured instance types cannot safely survive a definition rename or history reversal.
-                        clipboard.clear()
+                    if self.path in ("/api/import","/api/project","/api/new","/api/example","/api/verdi-kdb","/api/verdi-snapshot"):
+                        project_id=uuid4().hex
+                    if previous_id!=project_id:local_binding=None
                     p=q;state_size=len(encoded)
                 with lock:
                     if b.get("revision")!=p["revision"]:return self.send({"error":"项目已更新，请刷新画布后重试"},409)
@@ -213,20 +230,25 @@ def _project_handler(path, port, offline_kdb=None):
                         if not redo_history:return self.send({"revision":p["revision"],"top":p["top"],"redone":False,"can_undo":bool(history),"can_redo":False})
                         commit(copy.deepcopy(redo_history[-1][0]))
                         return self.send({"revision":p["revision"],"top":p["top"],"redone":True,"can_undo":bool(history),"can_redo":bool(redo_history)})
+                    if self.path=="/api/project-save-original":
+                        if self.headers.get("Origin")!="http://"+self.headers["Host"]:return self.send({"error":"需要从本机页面保存工程。"},403)
+                        if not local_binding or b.get("project_id")!=project_id or local_binding.get("project_id")!=project_id:
+                            return self.send({"error":"原文件未关联或工程已切换，请重新打开。"},409)
+                        import local_project_file
+                        info=local_project_file.save(local_binding,e.project_download(p,local_binding["include_source"]))
+                        return self.send({"revision":p["revision"],"project_id":project_id,**info})
                     if self.path=="/api/copy-cells":
-                        from uuid import uuid4
-                        clip=e.clip_cells(p,b["module"],b["cells"])
-                        key=uuid4().hex;clipboard.clear();clipboard[key]=(b["module"],clip)
-                        return self.send({"token":key})
-                    if self.path in ("/api/new","/api/project","/api/import","/api/example","/api/verdi-kdb","/api/verdi-snapshot"):
-                        clipboard.clear()
+                        return self.send(clipboard.capture(p,b["module"],b))
                     captured=None
-                    if self.path=="/api/ops" and len(b["ops"])==1 and b["ops"][0]["op"]=="paste_cells":
-                        captured=clipboard.get(b["ops"][0].get("token"))
-                        if not captured or captured[0]!=b["module"]:raise ValueError("剪贴板已失效，请在本模块重新复制")
+                    if self.path=="/api/ops" and any(o.get("op") in ("paste_cells","paste_figure") for o in b["ops"]):
+                        if len(b["ops"])!=1:raise ValueError("剪贴板粘贴必须作为一次独立的编辑提交。")
+                        captured=clipboard.resolve(b["ops"][0].get("token"))
                     snap=copy.deepcopy(p) if self.path in reversible else None
-                result={}
+                result={}; pending_binding=None
                 if self.path=="/api/import":q=e.import_hdl(b["sources"],b.get("libs",[]),b.get("top",""),b.get("source_names"),b.get("lib_info"))
+                elif self.path=="/api/import-merge":
+                    import rtl_merge
+                    q,result=rtl_merge.incoming(e,snap,b["sources"],b.get("libs",[]),b.get("top",""),b.get("source_names"),b.get("lib_info"))
                 elif self.path=="/api/source-models":
                     q=snap; result=e.import_model_library(q,b["files"],b.get("group",""))
                     if not result["matched"]: return self.send({"revision":q["revision"],"top":q["top"],**result})
@@ -240,9 +262,14 @@ def _project_handler(path, port, offline_kdb=None):
                     e.bind_symbol(q,"DFF_X1",{"kind":"DFF"})
                 elif self.path=="/api/new":q=e.blank()
                 elif self.path=="/api/project":
-                    raw=b["project"]
+                    if "local_path" in b:
+                        if self.headers.get("Origin")!="http://"+self.headers["Host"]:return self.send({"error":"需要从本机页面打开工程。"},403)
+                        if "project" in b:raise ValueError("只能选择一种工程打开方式")
+                        import local_project_file
+                        raw,pending_binding=local_project_file.open_file(b["local_path"],path)
+                    else:raw=b["project"]
                     if raw.get("version")==1 and "design" in raw:
-                        q=e.import_json(raw["design"],raw["top"],False)
+                        q=e.import_json(raw["design"],raw["top"],False,hydrate_missing=not bool(raw.get("verdi_connectivity_pilot")))
                         pos=raw.get("positions",{})
                         if not isinstance(pos,dict):raise ValueError("Invalid positions")
                         for mn,cells in pos.items():
@@ -273,15 +300,19 @@ def _project_handler(path, port, offline_kdb=None):
                             if not m or not e.is_standard_cell(q,m) or not isinstance(group,str) or len(group)>100:raise ValueError("Invalid Liberty group")
                             q.setdefault("cell_groups",{})[t]=group
                     else:q=e.import_json(raw,b.get("top",""))
-                elif self.path=="/api/ops":q=(e.paste_cells(snap,b["module"],captured[1],b["ops"][0]["targets"]) if captured else e.apply(snap,b["module"],b["ops"]))
+                elif self.path=="/api/ops":q=(paste_project_clip(snap,b["module"],captured,b["ops"][0]) if captured else e.apply(snap,b["module"],b["ops"]))
                 else:return self.send({"error":"Not found"},404)
                 with lock:
                     # A second request may have committed while this one was
                     # validating routes or compiling. Never overwrite its edit.
                     if b.get("revision")!=p["revision"]:return self.send({"error":"项目已更新，请刷新画布后重试"},409)
-                    if self.path in reversible and q==p:
+                    if self.path in reversible and self.path not in ("/api/project","/api/import") and q==p:
                         return self.send({"revision":p["revision"],"top":p["top"],"can_undo":bool(history),"can_redo":bool(redo_history),**result})
-                    commit(q);self.send({"revision":q["revision"],"top":q["top"],"can_undo":bool(history),"can_redo":bool(redo_history),**result})
+                    commit(q)
+                    if pending_binding is not None:
+                        local_binding={**pending_binding,"project_id":project_id}
+                        result["local_file"]={"name":pending_binding["path"].name,"include_source":pending_binding["include_source"]}
+                    self.send({"revision":q["revision"],"top":q["top"],"project_id":project_id,"can_undo":bool(history),"can_redo":bool(redo_history),**result})
             except e.ImportDiagnostic as ex:self.send({"error":str(ex),"details":ex.details,"locations":ex.locations},400)
             except (ValueError,TypeError,KeyError,OSError,AttributeError) as ex:self.send({"error":str(ex)},400)
     def close():
@@ -290,10 +321,11 @@ def _project_handler(path, port, offline_kdb=None):
             live.z.close()
     return Handler,close
 
-def app(path, port, offline_kdb=None):
+def app(path, port, offline_kdb=None, *, desktop_session=False, close_grace=20):
     # Each retained window owns a complete existing handler (model, revision,
-    # history, clipboard and KDB state); share only static assets and preferences.
-    primary,close_primary=_project_handler(path,port,offline_kdb)
+    # history and KDB state); only the explicit local clipboard is shared.
+    clipboard=Clipboard()
+    primary,close_primary=_project_handler(path,port,offline_kdb,clipboard)
     folder=path.parent/(path.name+".windows")
     slots={}
     gate=threading.RLock()
@@ -312,16 +344,79 @@ def app(path, port, offline_kdb=None):
                     cold=[(v[3],k) for k,v in slots.items() if v[2]==0]
                     if not cold:raise ValueError("多个工程请求正在执行，请稍后重试。")
                     slots.pop(min(cold)[1])[1]()
-                handler,close=_project_handler(f,port,offline_kdb)
+                handler,close=_project_handler(f,port,offline_kdb,clipboard)
                 row=slots[key]=[handler,close,0,monotonic()]
             row[2]+=1
         try:yield row[0]
         finally:
             with gate:row[2]-=1;row[3]=monotonic()
 
+    life=None
+
+    def store_drawings(drawings):
+        if not drawings:return []
+        data=io.BytesIO()
+        names=[]
+        with zipfile.ZipFile(data,"w",compression=zipfile.ZIP_DEFLATED) as archive:
+            for i,item in enumerate(drawings,1):
+                if not isinstance(item,dict) or set(item)!={"format","version","fingerprint","scopes","bookmarks"} or (
+                    item["format"]!="digital-canvas.offline-drawing" or type(item["version"]) is not int or item["version"]!=1 or
+                    not isinstance(item["fingerprint"],str) or not re.fullmatch(r"[0-9a-f]{64}",item["fingerprint"]) or
+                    not isinstance(item["scopes"],dict) or not isinstance(item["bookmarks"],list)
+                ):
+                    raise ValueError("离线图稿格式无效，未退出。")
+                payload=json.dumps(item,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()
+                if len(payload)>16*1024*1024:raise ValueError("离线图稿超过 16 MiB，未退出。")
+                filename=f"drawing-{i:02}.canvas-drawing.json"
+                archive.writestr(filename,payload);names.append(filename)
+        out=path.parent/f"canvas-exit-drawings-{uuid4().hex[:12]}.zip"
+        atomic(out,data.getvalue())
+        return [str(out)]
+
     class Router(primary):
+        def gui_route(self,method,endpoint):
+            if endpoint=="/api/desktop-session" and method=="do_GET":
+                return self.send({"enabled":life is not None})
+            if life is None:return self.send({"error":"桌面退出模式未启用。"},404)
+            if method!="do_POST" or self.headers.get("Origin")!="http://"+self.headers["Host"]:
+                return self.send({"error":"需要从本机 Digital Canvas 页面操作。"},403)
+            if self.headers.get("Transfer-Encoding") or self.headers.get_content_type()!="application/json":
+                return self.send({"error":"无效请求格式。"},400)
+            try:
+                size=int(self.headers.get("Content-Length","0"))
+                cap=24*1024*1024 if endpoint=="/api/desktop-quit" else 256
+                if not 0<size<=cap:raise ValueError("保存数据太大或格式无效，未退出。")
+                data=json.loads(self.rfile.read(size))
+                client=data.get("client") if isinstance(data,dict) else None
+                if not isinstance(client,str) or not re.fullmatch(r"[0-9a-f]{32}",client):
+                    raise ValueError("无效的界面会话。")
+                if endpoint=="/api/desktop-arrive":
+                    ok=life.arrive(client)
+                    return self.send({"ok":ok},200 if ok else 409)
+                if endpoint=="/api/desktop-leave":
+                    life.leave(client)
+                    return self.send({"ok":True})
+                if endpoint=="/api/desktop-quit":
+                    drawings=data.get("drawings",[])
+                    if not isinstance(drawings,list) or len(drawings)>12:
+                        raise ValueError("图稿数量无效，未退出。")
+                    files,error=life.quit(client,lambda:store_drawings(drawings))
+                    if error:return self.send({"error":error},409)
+                    try:return self.send({"ok":True,"saved":files})
+                    finally:life.stop()
+                return self.send({"error":"Not found"},404)
+            except (ValueError,OSError,RecursionError) as exc:return self.send({"error":str(exc)},400)
+
         def route(self,method):
             if not self.local():return
+            if self.path.startswith("/api/desktop-"):
+                return self.gui_route(method,self.path)
+            if life is None:return self.work_route(method)
+            with life.request() as admitted:
+                if not admitted:return self.send({"error":"程序正在退出。"},503)
+                return self.work_route(method)
+
+        def work_route(self,method):
             if self.path=="/project-windows/new" and method=="do_POST":
                 # Allocate a separate backing project for an in-page tab.
                 # Keep the same-origin POST guard for both JSON and form callers.
@@ -364,19 +459,25 @@ def app(path, port, offline_kdb=None):
 
     class CanvasServer(ThreadingHTTPServer):
         def server_close(self):
+            if life:life.cancel()
             try:super().server_close()
             finally:
                 close_primary()
                 with gate:
                     for row in slots.values():row[1]()
-    return CanvasServer(("127.0.0.1",port),Router)
+    server=CanvasServer(("127.0.0.1",port),Router)
+    if desktop_session:
+        from desktop_lifecycle import DesktopLifecycle
+        life=DesktopLifecycle(server.shutdown,close_grace)
+    return server
 
 if __name__=="__main__":
     ap=argparse.ArgumentParser()
     ap.add_argument("--port",type=int,default=8765)
     ap.add_argument("--project",type=Path,default=Path("projects/current.canvas.json"))
     ap.add_argument("--offline-kdb",type=Path,help="open this portable KDB snapshot in the Verdi tab")
+    ap.add_argument("--desktop-session",action="store_true",help="stop after the last GUI closes; not for long-running/MCP use")
     ns=ap.parse_args()
-    print(f"Digital Canvas 0.5.3 · http://127.0.0.1:{ns.port}",flush=True)
-    with app(ns.project.resolve(),ns.port,ns.offline_kdb) as httpd:
+    print(f"Digital Canvas 0.5.4 · http://127.0.0.1:{ns.port}",flush=True)
+    with app(ns.project.resolve(),ns.port,ns.offline_kdb,desktop_session=ns.desktop_session) as httpd:
         httpd.serve_forever()

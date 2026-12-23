@@ -48,7 +48,7 @@ def rename(e,p,mod,old,new):
             updates.append((table,scope,{k:{**r,"endpoint":edge(r["endpoint"]) if len(r["endpoint"])==2 else ep(r["endpoint"])} for k,r in table[scope].items()}))
         table=p.get("net_markers",{})
         if scope in table:
-            updates.append((table,scope,{k:{**r,"ends":[ep(x) for x in r["ends"]],"label":new if scope==mod and alias is not None and r["kind"]=="tag" and r["label"]==old else r["label"]} for k,r in table[scope].items()}))
+            updates.append((table,scope,{k:{**r,"ends":[ep(x) for x in r["ends"]],"label":new if scope==mod and r["kind"]=="tag" and r["label"]==old else r["label"]} for k,r in table[scope].items()}))
     m["ports"]=swap(m["ports"])
     m["netnames"]=swap(m["netnames"])
     if alias is None:m["netnames"][new]={**{k:x for k,x in v.items() if k!="direction"},"attributes":{},"hide_name":0}
@@ -58,4 +58,10 @@ def rename(e,p,mod,old,new):
                 if key in c:c[key]=swap(c[key])
     for table,k,value in updates:table[k]=value
     if mod in p.get("port_positions",{}):p["port_positions"][mod]=swap(p["port_positions"][mod])
+    if mod in p.get("module_pin_layout",{}):p["module_pin_layout"][mod]=swap(p["module_pin_layout"][mod])
+    if e.mi.missing(m):
+        unknown=e.mi.unknown_pins(m)
+        m["attributes"]["dcv_unknown_pins"]=json.dumps([new if k==old else k for k in unknown],ensure_ascii=False)
+        observed=json.loads(m["attributes"].get("dcv_observed_widths","{}"))
+        m["attributes"]["dcv_observed_widths"]=json.dumps(swap(observed),ensure_ascii=False)
     return p

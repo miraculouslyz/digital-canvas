@@ -5,7 +5,7 @@ import { shortText, labelWidth } from "/ui/symbols.js";
 // Host callbacks are injected; mutable editor values are read at event time.
 export function mountTagPlacement({
   state, $, liveKdbMode, editorParked, canvas, arrangedKeys, locate, paint, txt, status, pt,
-  wireHitKeys, largeEditorOverview, refreshVisualStates, updateSelectionPill, inspector, ops,
+  pickTagWire, largeEditorOverview, refreshVisualStates, updateSelectionPill, inspector, ops,
   undoCanvas, setMode,
 }) {
   // Single click positions a preview, then a wire click binds it. A blank double
@@ -22,14 +22,7 @@ export function mountTagPlacement({
     return true;
   }
   function tagWireAt(e) {
-    const keys=wireHitKeys(e);
-    const r=state.renderedEdges.get(keys[0]);
-    if (!r?.netMeta?.id || !r.netMeta.whole || r.blocked) return null;
-    if (keys.some(k=>{
-      const other=state.renderedEdges.get(k);
-      return other && other.netMeta?.id!==r.netMeta.id;
-    })) return null;
-    return r;
+    return pickTagWire(e);
   }
   function drawTagPlacement(xy, r=null) {
     if (!tagPlacement.view?.isConnected) {
@@ -113,8 +106,8 @@ export function mountTagPlacement({
     const old=new Set(state.s.ports.filter(p=>p.marker).map(p=>p.name));
     const q=savePending ? pt(e) : null;
     const write=savePending ? {op:"add_net_marker",kind:"tag",xy:[locate(q.x),locate(q.y)],unbound:true} :
-      session.marker ? {op:"bind_net_tag_wire",marker:session.marker,edge:[r.a,r.b],label:r.netMeta.name} :
-      {op:"add_net_marker",kind:"tag",edge:[r.a,r.b],label:r.netMeta.name,xy:session.xy};
+      session.marker ? {op:"bind_net_tag_wire",marker:session.marker,...r.binding,label:r.netMeta.name} :
+      {op:"add_net_marker",kind:"tag",...r.binding,label:r.netMeta.name,xy:session.xy};
     if (selection!==null) write.selection=selection;
     clearTagPlacement();
     if (await ops([write])) {

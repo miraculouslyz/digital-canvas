@@ -50,7 +50,7 @@ function indexFor(map){return new Map(Object.entries(map).flatMap(([id,binding])
 export function createShortcutPanel(doc=document){
  const by=id=>doc.getElementById(id), dialog=by("shortcutDialog"), list=by("shortcutList"), notice=by("shortcutNotice");
  let map=load(), lookup=indexFor(map), recording=null;
- const toolbar={undo:["undoCanvas","撤销上一步编辑"],redo:["redoCanvas","重做上一步编辑"],save:["save","保存 Canvas 工程副本"]};
+ const toolbar={undo:["undoCanvas","撤销上一步编辑"],redo:["redoCanvas","重做上一步编辑"],save:["save","保存 Canvas 工程"]};
  function syncToolbar(){
    for(const [id,[buttonId,name]] of Object.entries(toolbar)){
      const button=by(buttonId),keys=keysFor(map[id]);

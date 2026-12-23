@@ -8,7 +8,7 @@
 **Local-first Digital IC Schematic Editor & RTL Viewer**  
 Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog designs, organize offline Verdi KDB snapshots, and export clean Verilog, SVG, or high-resolution PNG — all running locally in your browser.
 
-[![Version](https://img.shields.io/badge/version-v0.5.3-2563eb?style=flat-square)](RELEASE.md)
+[![Version](https://img.shields.io/badge/version-v0.5.4-2563eb?style=flat-square)](RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
@@ -47,6 +47,9 @@ Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog desig
 </div>
 
 ### 2. 现代化交互工作台
+- **原工程保存与跨工程复用**：授权打开已有 Canvas 工程后可保存回原文件；同一服务的不同工程标签可复制实例及其内部连接、依赖模块和模型，不覆盖不兼容的同名定义。
+- **安全导入上层 RTL**：默认合并现有子模块与新导入的上层，保留已绘制电路、布局、手动线、TAG 和标注；缺失子模块显示为明确占位接口，支持编辑引脚方向和边侧位置。
+- **集线器与单元批量替换**：将多个离散网络组成总线，输出可绑定 TAG；同类型实例可批量替换及撤销。
 - **复杂电路阅读降噪**：可按关键词淡化或隐藏时钟、复位网络，显示总线斜杠位宽标；仅改变展示，不修改电气连接。
 - **多工程标签**：在同一页面切换多个工程，各自保留视图及撤销历史；关闭标签不删除工程。
 - **单元管理**：本层实例按名称或类型排序，分屏同步查看模型；支持标准单元替换、手动映射引脚与撤销。
@@ -118,7 +121,7 @@ python3 -m venv .venv
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 ```
 
-看到 `Digital Canvas 0.5.3 · http://127.0.0.1:8765` 即启动成功。
+看到 `Digital Canvas 0.5.4 · http://127.0.0.1:8765` 即启动成功。
 
 ### Step 2：打开浏览器，30 秒体验第一个电路
 
@@ -128,7 +131,7 @@ PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 4. 试试点击顶栏 **「分屏」** 同步浏览原理图与源码，或按 `Ctrl+K` 全局搜索实例与网络。
 
 > [!TIP]
-> 默认工程自动保存在 `projects/current.canvas.json`。「新建」「示例」「导入」会替换当前打开的工程，操作前建议先点顶栏 **「保存」** 留一份 `.canvas.json` 副本。
+> 默认工程自动保存在 `projects/current.canvas.json`。「新建」「示例」和显式替换导入会替换当前打开的工程；RTL 默认安全合并，操作前建议先点顶栏 **「保存」** 留一份 `.canvas.json` 副本。
 
 <details>
 <summary>进阶启动参数、自定义工具路径与内网离线安装</summary>
@@ -239,8 +242,9 @@ digital-canvas/
 
 ## 版本动态
 
-当前公开最新版为 **v0.5.3**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+当前公开最新版为 **v0.5.4**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
 
+- **v0.5.4**：原文件保存、跨工程复制粘贴、安全合并 RTL、缺定义模块接口、总线集线器、同类型批量替换及 TAG 网络归属修复。
 - **v0.5.3（含 0.5.1–0.5.2 改进）**：高清 PNG、时钟/复位降噪、总线位宽标、批量连接工作台、同页多工程、位选 TAG 和单元替换；前端模块化与 HDL 导出格式修正。
 - **v0.5.0**：底部「端口与连接」工作台，支持引出端口、编辑连接和定位连接告警；可表单创建带端口的子模块，并分层导出 Verilog 或通用门级网表。
 - **v0.4.6**：可同时打开独立工程窗口，支持模块重命名、逻辑常量与网络标签，并改进连线、多选复制和文字标注。

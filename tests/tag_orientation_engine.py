@@ -8,6 +8,7 @@ p=e.blank()
 def run(op,**fields):
     e.apply(p,"top",[dict(op=op,**fields)])
 run("cell",type="DCV_BUF",name="sink",x=500,y=180)
+run("net",name="signal")
 run("add_net_marker",kind="tag",label="signal",width=1,xy=[180,220])
 run("bind_net_marker",marker="@marker_1",endpoint=["c","sink","A"])
 before=copy.deepcopy(p["design"])

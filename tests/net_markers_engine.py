@@ -12,7 +12,7 @@ def rejects(f):
     except ValueError:return
     raise AssertionError("expected rejection")
 for n in ("driver","sink","other"):do("cell",type="DCV_BUF",name=n)
-add("tag","enable");add("tag","enable");add("const0");add("const1")
+do("net",name="enable");add("tag","enable");add("tag","enable");add("const0");add("const1")
 bind(2,"c","sink","A");assert len(e.view(p,"top")["edges"])==1
 bind(1,"c","driver","Y");bind(3,"c","driver","A");bind(4,"c","other","A")
 m=e.module(p,"top");v=e.view(p,"top");bs=m["netnames"]["enable"]["bits"];C=m["cells"]
@@ -20,11 +20,11 @@ assert m["ports"]=={} and C["driver"]["connections"]=={"A":["0"],"Y":bs} and C["
 assert C["other"]["connections"]["A"]==["1"] and len(v["edges"])==4
 assert not any(a[1]=="driver" and b[1]=="sink" for a,b,_ in v["edges"])
 rejects(lambda:bind(1,"c","other","Y"));rejects(lambda:bind(4,"c","driver","Y"));rejects(lambda:add("tag","enable",2))
-do("module",name="child");add("tag","enable",2,mod="child");assert len(e.module(p,"child")["netnames"]["enable"]["bits"])==2
+do("module",name="child");do("net",mod="child",name="enable",width=2);add("tag","enable",2,mod="child");assert len(e.module(p,"child")["netnames"]["enable"]["bits"])==2
 do("port",name="out_bus",width=4,direction="output");add("const1",w=4);bind(5,"p","out_bus")
 assert m["ports"]["out_bus"]["bits"]==["1"]*4
 rejects(lambda:bind(5,"c","sink","A"))
-do("port",name="i_clk",width=1,direction="input");add("tag","clk_alias");bind(6,"p","i_clk")
+do("port",name="i_clk",width=1,direction="input");do("net",name="clk_alias");add("tag","clk_alias");bind(6,"p","i_clk")
 assert m["ports"]["i_clk"]["bits"]==m["netnames"]["clk_alias"]["bits"]
 do("rename_cell",cell="sink",name="load"); assert p["net_markers"]["top"]["@marker_2"]["ends"]==[["c","load","A"]]
 ed=next([list(a),list(b)] for a,b,w in e.view(p,"top")["edges"] if a[1]=="@marker_2")

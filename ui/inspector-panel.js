@@ -258,6 +258,8 @@ export function mountInspectorPanel({
       place.append(txtHtml("h3", pinfo.marker_label || pinfo.name), txtHtml("p", pinfo.tag_unbound ?
         "仅放在图上，尚未绑定到线网。" :
         (pinfo.marker ? pinfo.marker_kind==="tag" ? "本层网络标签（非模块端口）" : "逻辑常量" : dir) + " · " + pinfo.width + " bit"));
+      if (pinfo.marker_kind==="tag" && !pinfo.tag_unbound)
+        place.append(txtHtml("p","所属线网："+(pinfo.tag_network||"未命名线网")+(pinfo.tag_selection ? " · 位选 "+pinfo.tag_selection : "")));
       if (pinfo.marker_kind==="tag" && !editorState.s.verdi_snapshot && !liveKdbMode && !largeEditorOverview()) {
         const rotate=btn("顺时针旋转 90°",()=>{
           const dirs=["right","down","left","up"];
@@ -378,13 +380,16 @@ export function mountInspectorPanel({
     if (!liveKdbMode && editorState.s.symbol_types[c.type]) act.append(btn("编辑符号", () => editorState.symbolEditor.openSymbol(c.type)));
     if (!editorState.s.verdi_snapshot) {
       if (!liveKdbMode && (editorState.s.generic_cell_types?.includes(c.type) || (editorState.s.standard_cell_types?.includes(c.type) && (editorState.s.cell_groups?.[c.type] || editorState.s.standard_cell_origins?.[c.type] === "自建")))) {
-        const replacement=btn("替换标准单元",()=>openCellReplacement(c,{
+        const openReplacement=initialScope=>openCellReplacement(c,{
+          initialScope,
           context:()=>JSON.stringify([editorState.mod,editorState.rev,cellScopeKey(),editorState.selected]),
           options:name=>api("cell-replacement?"+new URLSearchParams({module:editorState.mod,cell:name})),
           apply:row=>ops([row]),error:message=>status(message,true)
-        }));
-        replacement.id="replaceSelectedCell";
-        act.append(replacement);
+        });
+        const replacement=btn("替换标准单元",()=>openReplacement("single"));
+        const batch=btn("同类型批量替换",()=>openReplacement("module"));
+        replacement.id="replaceSelectedCell";batch.id="replaceSameTypeCells";
+        act.append(replacement,batch);
       }
       const del = btn("删除实例", () => ops([{ op: "remove_cell", cell: c.name }]));
       del.className = "delete"; del.prepend(icon("trash")); act.append(del);

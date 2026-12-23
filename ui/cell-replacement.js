@@ -28,6 +28,17 @@ export async function openCellReplacement(cell, host) {
     head.append(title,meta);
     const notice=el("p","只检查引脚方向和位宽，不判断功能等价。请核对时钟沿、复位极性、使能及功能。","replace-notice");
     const targetWrap=el("label","目标库单元","replace-target-label");targetWrap.append(target);
+    const scope=el("select");scope.id="replacementScope";
+    scope.setAttribute("aria-label","替换范围");
+    const counts={single:1,module:snapshot.scope_count??1,project:snapshot.project_count??1};
+    addOption(scope,"single","仅当前实例（1 个）");
+    addOption(scope,"module","本层所有同类型（"+counts.module+" 个）");
+    addOption(scope,"project","整个工程同类型（"+counts.project+" 个，"+(snapshot.project_modules??1)+" 个定义）");
+    scope.value=host.initialScope??"single";
+    const scopeWrap=el("label","替换范围","replace-target-label");scopeWrap.append(scope);
+    const keep=el("input");keep.type="checkbox";keep.id="preserveReplacementSymbol";keep.checked=true;
+    const keepLabel=el("label",null,"replace-confirm");keepLabel.append(keep,el("span","优先保留原符号（同引脚数时映射原图形到新引脚；否则使用目标符号）"));
+    const rangeHint=el("p",null,"replace-meta");
     const alert=el("p",null,"replace-alert");alert.setAttribute("role","status");
     const approve=el("input");approve.type="checkbox";approve.id="replace-cell-confirm-equivalence";
     const confirmLabel=el("label",null,"replace-confirm");confirmLabel.hidden=true;
@@ -35,7 +46,7 @@ export async function openCellReplacement(cell, host) {
     const apply=el("button","确认替换","primary");apply.type="submit";apply.disabled=true;
     const cancel=el("button","取消");cancel.type="button";cancel.onclick=()=>dialog.close();
     const actions=el("div",null,"buttons");actions.append(cancel,apply);
-    form.append(head,notice,targetWrap,mapPanel,confirmLabel,alert,actions);
+    form.append(head,notice,scopeWrap,rangeHint,targetWrap,mapPanel,keepLabel,confirmLabel,alert,actions);
     if(!snapshot.targets.length)alert.textContent="没有可映射的库单元。请检查引脚方向和位宽。";
     let rows=[], autoMatchedCount=0;
     const validate=()=>{
@@ -48,7 +59,10 @@ export async function openCellReplacement(cell, host) {
           :extras.length?"以下额外输出保持未连接："+extras.join("、")
           :(autoMatchedCount>0&&!approve.checked)?"已按同名引脚自动预匹配 "+autoMatchedCount+" 项，请核对后勾选确认。":"";
       }
-      apply.disabled=!approve.checked||!complete||duplicate;
+      const count=counts[scope.value];
+      rangeHint.textContent="将替换 "+count+" 个 "+snapshot.type+" 实例；"+(scope.value==="project"?"按模块定义计数，库定义不改动。":"一次提交，可整批撤销。");
+      apply.textContent=count===1?"确认替换":"确认替换 "+count+" 个";
+      apply.disabled=!approve.checked||!complete||duplicate||!count;
     };
     target.onchange=()=>{
       rows=[];autoMatchedCount=0;mapPanel.replaceChildren();approve.checked=false;
@@ -74,12 +88,16 @@ export async function openCellReplacement(cell, host) {
       }
       validate();
     };
+    scope.onchange=()=>{approve.checked=false;validate();};
+    keep.onchange=validate;
     approve.onchange=validate;
+    validate();
     form.onsubmit=async e=>{
       e.preventDefault(); if(apply.disabled)return;
       if(host.context()!==key){alert.textContent="工程已更新，请重新打开替换窗口。";return;}
       const op={op:"replace_generic_cell",cell:cell.name,target:target.value,
-        mapping:Object.fromEntries(rows.map(r=>[r.pin,r.select.value])),confirmed:true};
+        mapping:Object.fromEntries(rows.map(r=>[r.pin,r.select.value])),confirmed:true,
+        scope:scope.value,expected_count:counts[scope.value],preserve_symbol:keep.checked};
       const fields=[...form.querySelectorAll("button,select,input")];
       const disabled=fields.map(el=>el.disabled);fields.forEach(el=>el.disabled=true);
       try{if(await host.apply(op)){dialog.close();return;}alert.textContent="未替换。请查看底部状态信息。";}

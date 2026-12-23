@@ -36,6 +36,7 @@ export const ICONS = {
   hand: "M18 11V6a2 2 0 0 0-4 0v4m0-5a2 2 0 0 0-4 0v5m0-4a2 2 0 0 0-4 0v7a6 6 0 0 0 12 0v-4a2 2 0 0 0-2-2",
   wire: "M2 5h5v5H2zm15 9h5v5h-5zM7 7.5h3a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h3",
   shapes: "M4 4h7v7H4zm13 1a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM4 19l4-6 4 6H4Zm11-2h6",
+  busHub: "M3 5h5l6 7m-11 0h18M3 19h5l6-7m3-3-2 6",
   tag: "M7 7h12v10H7V7Zm-4 5h4m3-2h6m-6 4h4",
   port: "M3 8h9l4 4-4 4H3V8Zm13 4h5",
   align: "M4 4v16M8 7h11v4H8zm0 6h7v4H8z",

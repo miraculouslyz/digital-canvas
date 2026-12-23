@@ -95,6 +95,9 @@ def create(p, parts=None, root=None):
     def walk(n):
         if n in visiting:raise ValueError("层级存在递归："+n)
         if n in seen:return
+        if e.mi.missing(mods[n]):
+            if require_models:raise ValueError("缺少子模块 RTL 定义："+n+"；不能生成完整门级网表。")
+            opaque.add(n);return
         seen[n]=True; visiting.add(n);m=relevant[n]=copy.deepcopy(mods[n])
         if not e.blackbox(m):
             for c in m.get("cells",{}).values():
@@ -172,6 +175,7 @@ def create(p, parts=None, root=None):
         header="// Digital Canvas: hierarchical GENERIC gate-level netlist. NOT mapped to a process library.\n"
         if ignored_init:header="// WARNING: Power-up initial values omitted; no reset or tie was inserted.\n"+header
         header+="// Elaborated parameter values; functional simulation only, no SDF or timing arcs.\n"
+        if opaque:header+="// WARNING: Missing definitions: "+", ".join(sorted(opaque))+"\n"
         children="\n".join(design[n] for n in order if n!=top)
         models="// ---- Leaf functional simulation models (used types only) ----\n"
         if renamed:models+="// Generic cell models adapted from Yosys simcells.v.\n"+license_header
@@ -236,6 +240,7 @@ def create_rtl_parts(p, parts, root=None):
             if n in e.GATES:leaves[n]=e.export_models([n]);return
             if not n.startswith("$"):unresolved.add(n)
             return
+        if e.mi.missing(src[n]):unresolved.add(n);return
         m=mods[n]=src[n]
         if e.blackbox(m):
             rec=p.get("source_views",{}).get(n,{})
@@ -265,5 +270,6 @@ def create_rtl_parts(p, parts, root=None):
             (d/"verify.v").write_text(design[root]+children+models,encoding="utf-8")
             e.yosys("read_verilog -sv -noautowire verify.v; hierarchy -check -auto-top",d)
         header="// Digital Canvas: Verilog from the current project connectivity (not gate mapping).\n"
+        if unresolved:header+="// WARNING: Missing definitions/models: "+", ".join(sorted(unresolved))+"\n"
         deps=sorted(set(design_order[1:]) | set(leaves) | unresolved)
         return selected_parts(parts,root,header,design[root],children,models or "// No cell models.\n",deps,(),rtl=True)

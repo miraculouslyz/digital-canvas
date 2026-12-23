@@ -74,6 +74,7 @@ export function mountProjectSlots(parkHome) {
     };
     tab.onclick=()=>activate(id,true);
     close.onclick=()=>{
+      try{if(frame.contentWindow?.digitalCanvasExitState?.().projectDirty&&!window.confirm("这个工程还未写回原文件。确定关闭标签？建议取消并先保存。"))return;}catch{}
       const order=[...slots.keys()], ix=order.indexOf(id);
       recent=[id,r.label];
       slots.delete(id); r.observe?.disconnect(); item.remove();frame.remove();back.hidden=false;

@@ -3,13 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Digital Canvas 0.5.3 · Logic Workbench</title>
-  <link rel="stylesheet" href="/ui/port-manager.css?v=0.5.3">
-  <link rel="stylesheet" href="/style.css?v=0.5.3">
+  <title>Digital Canvas 0.5.4 · Logic Workbench</title>
+  <link rel="stylesheet" href="/ui/port-manager.css?v=0.5.4">
+  <link rel="stylesheet" href="/style.css?v=0.5.4">
   <link rel="stylesheet" href="/ui/project-slots.css?v=1">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="/ui/desktop-exit.css">
 </head>
 <body>
+<button type="button" id="desktopExitButton" hidden>退出程序</button>
+<dialog id="desktopExitDialog" class="modal-prompt" aria-labelledby="desktopExitTitle">
+  <h2 id="desktopExitTitle">退出 Digital Canvas？</h2>
+  <p id="desktopExitMessage"></p>
+  <output id="desktopExitError" class="err shell-output" role="alert"></output>
+  <div class="buttons">
+    <button type="button" id="desktopExitCancel">取消</button>
+    <button type="button" id="desktopExitDiscard">退出</button>
+    <button type="button" id="desktopExitSave" class="primary">保存并退出</button>
+  </div>
+</dialog>
+
 <nav id="projectSlots" aria-label="工程标签" hidden>
   <div id="projectSlotTabs" role="tablist" aria-label="工程">
     <button type="button" role="tab" id="originalProjectTab" aria-selected="true" aria-controls="editorWorkspace">当前工程</button>
@@ -23,7 +36,7 @@
   <div class="win-brand">
     <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
     <strong>Digital Canvas</strong>
-    <span class="ver-pill">0.5.3</span>
+    <span class="ver-pill">0.5.4</span>
   </div>
   <div role="tablist" aria-label="Digital Canvas 工作区">
     <button id="editorWorkspaceTab" role="tab" aria-selected="true" aria-controls="editorWorkspace">编辑工程</button>
@@ -44,7 +57,7 @@
     <button class="icon-only panel-toggle" id="openPalette" data-icon="leftPanel" aria-label="打开左侧面板" title="打开左侧面板" aria-controls="palette"></button>
     <div class="brand live-only-brand">
       <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
-      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.5.3</small></div>
+      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.5.4</small></div>
     </div>
     <button id="upScope" type="button" class="icon-only" data-icon="arrowUp" title="返回上一级模块 (Ctrl+E / Backspace)" aria-label="返回上一级模块" disabled></button>
     <div class="view-heading">
@@ -73,7 +86,8 @@
       <button id="downloadKdbSnapshot" type="button" data-icon="download" hidden title="将当前实例及已读取的子层导出为离线 JSON ZIP">导出离线快照</button>
     </nav>
     <div class="files">
-      <button id="save" type="button" class="primary" data-icon="save" title="下载 Canvas 工程副本 (Ctrl+S)">保存</button>
+      <button id="save" type="button" class="primary" data-icon="save" title="保存到关联的 Canvas 工程文件 (Ctrl+S)">保存</button>
+      <button id="saveAsProject" type="button" data-icon="download" title="另存为 Canvas 工程 (Ctrl+Shift+S)">另存为</button>
       <button id="connectionManager" type="button" data-icon="table" aria-expanded="false" title="当前层级端口与连接">Manager</button>
       <button id="exportMenu" type="button" data-icon="download" aria-controls="exportMenuDialog" aria-expanded="false">导出</button>
     </div>
@@ -141,10 +155,11 @@
               <button type="button" class="sig-tab active" data-sig-kind="all" aria-pressed="true">全部</button>
               <button type="button" class="sig-tab" data-sig-kind="port" aria-pressed="false">端口</button>
               <button type="button" class="sig-tab" data-sig-kind="net" aria-pressed="false">网络</button>
+              <button type="button" class="sig-tab" data-sig-kind="tag" aria-pressed="false">标记</button>
             </div>
           </div>
           <div class="pane-search signal-search-full" data-icon="search">
-            <input type="search" id="signalFilter" placeholder="搜索端口或网络（切换层级保留）" autocomplete="off" aria-label="搜索信号">
+            <input type="search" id="signalFilter" placeholder="搜索端口、网络或标记" autocomplete="off" aria-label="搜索信号">
           </div>
           <p id="signalVisibilityInfo" class="vis-banner" aria-live="polite" hidden></p>
           <div class="pane-scroll signals-scroll">
@@ -152,6 +167,10 @@
             <details id="signalNets" open>
               <summary id="signalNetCount">内部网络（0）</summary>
               <div id="signalNetRows"></div>
+            </details>
+            <details id="signalMarks" open hidden>
+              <summary id="signalMarkCount">标记（0）</summary>
+              <div id="signalMarkRows"></div>
             </details>
             <p id="signalEmptyMatch" class="signal-empty-match" hidden>当前层级没有匹配的端口或网络</p>
           </div>
@@ -232,6 +251,7 @@
           <div class="dock-group editor-only">
             <button id="addPortToolbar" type="button" data-icon="port" title="添加模块端口 (P)"><span>端口</span></button>
             <button id="placeTag" type="button" data-icon="tag" aria-pressed="false" title="放置 TAG：先点位置，再点线网"><span>TAG</span></button>
+            <button id="placeBusHub" type="button" data-icon="busHub" aria-pressed="false" title="按从高位到低位的顺序选择独立线网，打包为总线"><span>集线器</span></button>
             <button id="arrangeObjects" type="button" data-icon="align" title="对齐或等距分布所选对象" disabled><span>对齐</span></button>
           </div>
           <i class="dock-sep editor-only"></i>
@@ -521,7 +541,7 @@
 <div class="buttons"><button type="button" id="closeSourceEdit">取消</button><button id="submitSource" type="submit" class="primary">保存关联</button></div>
 </form></dialog>
 
-<dialog id="importDialog"><form id="importForm"><h2>导入工程</h2><p>文件只交给本机进程处理。导入会替换当前打开的工程。</p>
+<dialog id="importDialog"><form id="importForm"><h2>导入工程</h2><p>文件只交给本机进程处理。默认合并 RTL，保留已有电路图、连线、TAG 和标注。</p>
 <label for="hdlFiles">Verilog / SystemVerilog （可分批添加）</label>
 <input id="hdlFiles" type="file" accept=".v,.sv" multiple aria-describedby="importPickHelp">
 <p id="importPickHelp" class="import-pick-help">可换文件夹继续选，已选文件会留在清单里。选齐后再点「导入并布局」。</p>
@@ -529,18 +549,25 @@
 <label for="libFiles">Liberty 标准单元库（可选，可分批添加）</label>
 <input id="libFiles" type="file" accept=".lib" multiple aria-describedby="importPickHelp">
 <div class="import-picks" id="libPicks" hidden><div class="import-pick-bar"><span id="libCount" aria-live="polite"></span><button type="button" id="clearLib">清空 Liberty</button></div><ul id="libList"></ul></div>
-<label>顶层名（留空自动识别）<input id="topName" placeholder="例如 example_top"></label>
-<label>或打开 Canvas 工程 / Yosys JSON<input id="jsonFile" type="file" accept=".json"></label>
+<label>RTL 导入方式<select id="rtlImportMode"><option value="merge" selected>合并到当前工程（保留已有模块）</option><option value="replace">替换整个工程（保留一次导入前备份）</option></select></label>
+<label>顶层名（留空自动识别，新导入的模块作为顶层）<input id="topName" placeholder="例如 example_top"></label>
+<label>或打开 Canvas 工程 / Yosys JSON（替换当前工程）</label>
+<div><button id="openNativeProject" type="button" data-icon="folder" hidden>打开工程文件（可保存回原文件）</button>
+<p id="nativeProjectPicked" class="import-pick-help" aria-live="polite"></p></div>
+<details id="projectCompatibility"><summary>兼容模式 / 本机文件路径</summary>
+<label>Canvas 工程绝对路径（由本机 Canvas 服务读取，可直接写回）<input id="localProjectPath" type="text" placeholder="/home/user/design.canvas.json" autocomplete="off"></label>
+<p class="import-pick-help">也可选择普通文件副本；普通文件选择无法取得原文件的写入权限。</p>
+<label>选择文件副本<input id="jsonFile" type="file" accept=".json"></label></details>
 <div class="buttons"><button type="button" id="openVerdi">导入 Verdi · KDB / TSV</button><button type="button" id="closeImport">取消</button><button type="submit" class="primary" id="submitImport">导入并布局</button></div></form></dialog>
 
 <dialog id="projectSaveDialog" aria-labelledby="projectSaveTitle"><form id="projectSaveForm">
   <h2 id="projectSaveTitle">保存 Canvas 工程</h2>
-  <p>保存可重新打开并编辑的 .canvas.json，包括层级、连线和布局。</p>
+  <p id="projectFileDestination">另存可重新打开并编辑的 .canvas.json，包括层级、连线和布局。</p>
   <label class="project-source-opt"><input id="includeProjectSource" type="checkbox" aria-describedby="projectSourceHelp">附带 Verilog / SystemVerilog 源码</label>
-  <p id="projectSourceHelp">默认不保存已存的 RTL 源码、标准单元仿真模型和手动附加的代码，也不写入这些源码记录的文件名和行号。勾选后会附带这些已存代码，不保证包含原始文件全文。</p>
+  <p id="projectSourceHelp">新文件默认不含源码；若原工程已含源码，默认保持原来的保存方式。勾选会附带已存的 RTL、仿真模型、手动附加源码及其文件名和行号，不保证包含原始文件全文。</p>
   <p>未附带源码不等于脱敏：模块名、信号名、参数、连线、注释等仍会保存。分享前请检查。</p>
   <p id="projectSaveError" class="err" role="alert" hidden></p>
-  <div class="buttons"><button id="cancelProjectSave" type="button">取消</button><button id="downloadProject" type="submit" class="primary">下载 JSON</button></div>
+  <div class="buttons"><button id="cancelProjectSave" type="button">取消</button><button id="downloadProject" type="submit" class="primary">另存为…</button></div>
 </form></dialog>
 
 <dialog id="verdiDialog"><form id="verdiForm"><h2>导入 Verdi RTL</h2><p id="verdiHelp"></p>
@@ -739,7 +766,7 @@
       <label>端口 / 网络名<input id="createPortName" data-port-field="name" required maxlength="200" placeholder="例如 data_i" autocomplete="off"></label>
       <label>方向 / 类型<select id="createPortDirection" data-port-field="kind">
         <option value="input">输入（input）</option><option value="output">输出（output）</option><option value="inout">双向（inout）</option>
-        <option value="tag">网络标签（TAG）</option><option value="const0">逻辑 0（全零）</option><option value="const1">逻辑 1（全一）</option>
+        <option value="tag">TAG（绑定已有网络）</option><option value="tag_new">新建网络并放置 TAG</option><option value="const0">逻辑 0（全零）</option><option value="const1">逻辑 1（全一）</option>
       </select></label>
       <label>位宽<input id="createPortWidth" data-port-field="width" type="number" value="1" min="1" max="4096" step="1" required></label>
       <button type="button" data-port-remove disabled>移除</button>
@@ -763,7 +790,7 @@
 </form></dialog>
 
 <dialog id="shortcutDialog" class="shortcut-dialog" aria-labelledby="shortcutTitle">
-  <h2 id="shortcutTitle">键盘快捷键 · 0.5.3</h2>
+  <h2 id="shortcutTitle">键盘快捷键 · 0.5.4</h2>
   <p>点击「修改」并按下新组合。设置保存在当前浏览器，不会写进工程。Esc 固定用于取消，不能改绑；按住 <kbd>Space</kbd> 或鼠标中键可随时拖动画布平移。</p>
   <p id="shortcutNotice" role="status" aria-live="polite"></p>
   <ul id="shortcutList" aria-label="当前绑定与默认键"></ul>
@@ -774,5 +801,5 @@
 </dialog>
 </div>
 <div id="verdiWorkspace" role="tabpanel" aria-labelledby="verdiWorkspaceTab" hidden></div>
-<script type="module" src="/app.js?v=0.5.3"></script>
+<script type="module" src="/app.js?v=0.5.4"></script>
 </body></html>

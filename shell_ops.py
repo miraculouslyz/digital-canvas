@@ -31,6 +31,10 @@ def perform(e,p,parent,o):
 
     else:
         child=parent; base=mods[child]
+        if e.mi.missing(base):
+            import rtl_merge
+            q,_=rtl_merge.incoming(e,p,o["sources"],top=child,source_names=o["files"])
+            return q
         ports=base["ports"]; nets=base["netnames"]; bits=[b for v in ports.values() for b in v["bits"]]
         empty=base.get("attributes",{}).get("dcv_editable_shell")=="1" and not base["cells"] and not base.get("memories") and set(nets)==set(ports) and all(nets[k]["bits"]==v["bits"] for k,v in ports.items()) and all(type(b) is int for b in bits) and len(bits)==len(set(bits))
         if not empty:raise ValueError("只允许填充新建且内部仍为空的子模块；不会覆盖已有电路")
