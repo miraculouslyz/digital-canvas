@@ -447,7 +447,8 @@ def create_export(p):
         (dest/"graph.json").write_text(json.dumps(d),encoding="utf-8")
         yosys("read_json graph.json; write_verilog -noattr -norename output.v",dest)
         s=(dest/"output.v").read_text(encoding="utf-8")
-    return {"verilog":s+"\n"+export_models(builtin),"unresolved":unresolved,"external_cells":sorted(t for t in types if t in mods and blackbox(mods[t]))}
+    from rtl_bus_format import format_generated_verilog
+    return {"verilog":format_generated_verilog(s)+"\n"+export_models(builtin),"unresolved":unresolved,"external_cells":sorted(t for t in types if t in mods and blackbox(mods[t]))}
 def index_bits(m):
     return max([1]+[b for n in m["netnames"].values() for b in n["bits"] if type(b) is int]+
                [b for c in m["cells"].values() for v in c["connections"].values() for b in v if type(b) is int])+1
@@ -752,7 +753,8 @@ def remove_port(p,mod,m,port):
     bits={b for b in v["bits"] if type(b) is int}
     used=any(bits.intersection(net) for c in m["cells"].values() for net in c["connections"].values())
     alias=m["netnames"].get(port)
-    if not used and alias and alias["bits"]==v["bits"]:
+    tagged=any(r["kind"]=="tag" and r["label"]==port for r in p.get("net_markers",{}).get(mod,{}).values())
+    if not used and not tagged and alias and alias["bits"]==v["bits"]:
         m["netnames"].pop(port,None)
 
 def clip_cells(p,mod,names):
@@ -854,6 +856,10 @@ def set_cell_display_name(p,m,mod,cell,value):
 
 def apply(p,mod,ops):
     if not isinstance(ops,list) or not 1<=len(ops)<=250: raise ValueError("Supply 1–250 operations")
+    if any(o.get("op")=="replace_generic_cell" for o in ops):
+        if len(ops)!=1:raise ValueError("Replace one cell per transaction")
+        import cell_replacement
+        return cell_replacement.replace(sys.modules[__name__],p,mod,ops[0])
     if any(o.get("op")=="rename_port" for o in ops):
         if len(ops)!=1:raise ValueError("请单独提交重命名端口操作")
         if p.get("verdi_connectivity_pilot"):raise ValueError("只读快照不能重命名端口")
@@ -867,12 +873,23 @@ def apply(p,mod,ops):
         import manager_wiring
         pair=ops[0]
         ops=manager_wiring.plan(sys.modules[__name__],p,mod,pair["source"],pair["target"])
+    matcher=any(o.get("op")=="manager_match" for o in ops)
+    if matcher:
+        if p.get("verdi_connectivity_pilot") or not all(o.get("op")=="manager_match" for o in ops):
+            raise ValueError("同名自动连接只接受单一可编辑模块的一批匹配项")
+        import manager_workbench
+        manager_workbench.match(p,mod,ops)
     m=module(p,mod); pos=p["positions"].setdefault(mod,{})
     for o in ops:
         k=o["op"]
         if p.get("verdi_connectivity_pilot") and k not in ("move","move_port","layout","symbol","source_view","resize_cell","route_wire","annotation"):
             raise ValueError("Verdi RTL snapshot is read-only; positions and symbols can be changed")
-        if k in ("create_shell","fill_shell"):
+        if k=="manager_match":
+            continue  # The entire preview selection was validated above.
+        elif k=="manager_set_net":
+            import manager_workbench
+            manager_workbench.set_net(p,mod,o)
+        elif k in ("create_shell","fill_shell"):
             import shell_ops; shell_ops.perform(sys.modules[__name__],p,mod,o)
         elif k=="module":
             n=name(o["name"])
@@ -1018,12 +1035,12 @@ def apply(p,mod,ops):
                 if o["op"]=="rename_cell":terminal[1]=o["name"]
                 else:stubs.pop(sid,None)
     routes=[p.get(field,{}).get(mod,{}) for field in ("wire_routes","wire_tracks")]
-    if any(routes) and any(o["op"] in ("bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
+    if any(routes) and any(o["op"] in ("manager_set_net","manager_match","bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
         valid=set(junction_edges(p,m))
         for bucket in routes:
             for key in bucket.keys()-valid:del bucket[key]
     joins=p.get("wire_junctions",{}).get(mod,{})
-    if joins and any(o["op"] in ("bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
+    if joins and any(o["op"] in ("manager_set_net","manager_match","bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
         valid_junctions=junction_edges(p,m)
         for key in list(joins):
             try:junction_value(valid_junctions,m,key,joins[key])
@@ -1036,6 +1053,14 @@ def apply(p,mod,ops):
         p.setdefault("wire_layout",{})[mod]=checked_wire_layout(p,m,last["wire_layout"])
     elif any(o["op"]=="symbol" for o in ops):
         p.pop("wire_layout",None)
+    elif all(o["op"] in ("manager_match","manager_set_net","promote_pin") for o in ops):
+        # Existing display geometry and unaffected user-drawn branches do not need rerouting.
+        layouts=p.get("wire_layout",{}).get(mod,{})
+        if layouts:
+            valid=junction_edges(p,m)
+            for key,row in list(layouts.items()):
+                if key not in valid or ("trunk" in row and route_key(row["trunk"]) not in valid):
+                    del layouts[key]
     elif any(o["op"] not in ("open_wire","annotation","source_view") for o in ops):
         p.get("wire_layout",{}).pop(mod,None)
     return p
@@ -1556,7 +1581,7 @@ def view(p,n,focus="",*,full=False):
         return sig if sig in known_ids else None
     return dict(module=n,top=p["top"],revision=p["revision"],cells=cells,edges=edges,wire_signals=wire_signals,unknown=unknown,focus=focus,total_cells=total,omitted_neighbors=cut,
       ports=[dict(name=k,direction=v["direction"],width=len(v["bits"]),signal_id=sidebar_signal(v["bits"]),range=port_range(v,range_defaults),xy=p.get("port_positions",{}).get(n,{}).get(k)) for k,v in m["ports"].items()]+markers,
-      nets=[dict(name=k,width=len(v["bits"]),signal_id=sidebar_signal(v["bits"])) for k,v in m["netnames"].items() if not v.get("hide_name")],
+      nets=[dict(name=k,width=len(v["bits"]),range=port_range(v,range_defaults),signal_id=sidebar_signal(v["bits"])) for k,v in m["netnames"].items() if not v.get("hide_name")],
       modules=[k for k,v in p["design"]["modules"].items() if not blackbox(v)],
       types=sorted(set(GATES)|set(p["design"]["modules"])),
       submodule_types=sorted(k for k,m2 in p["design"]["modules"].items() if not blackbox(m2)),

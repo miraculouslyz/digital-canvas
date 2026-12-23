@@ -6,6 +6,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 import engine as e
+from rtl_bus_format import format_generated_verilog
 
 LIB = Path(__file__).parent / "third_party" / "yosys" / "simcells.v"
 BLOCK = re.compile(r'^module\s+(\\\S+|[\w$]+)\s*\([\s\S]*?^endmodule\b', re.M)
@@ -164,7 +165,7 @@ def create(p, parts=None, root=None):
         strip_init(mm)
         (d/"struct.json").write_text(json.dumps(name_generated_connectivity(g)),encoding="utf-8")
         e.yosys("read_json struct.json; write_verilog -noattr -noexpr design.v",d)
-        design=blocks((d/"design.v").read_text(encoding="utf-8"))
+        design=blocks(format_generated_verilog((d/"design.v").read_text(encoding="utf-8")))
         if top not in design:raise ValueError("未找到顶层输出，已取消导出")
         order=[n for n in seen if n in design and not e.blackbox(mm[n])]
         # No guessed modules, missing definitions, or hidden Yosys/PDK runtime.
@@ -250,10 +251,8 @@ def create_rtl_parts(p, parts, root=None):
         d=Path(tmp)
         (d/"graph.json").write_text(json.dumps({"modules":mods}),encoding="utf-8")
         e.yosys("read_json graph.json; write_verilog -noattr -norename design.v",d)
-        design=blocks((d/"design.v").read_text(encoding="utf-8"))
+        design=blocks(format_generated_verilog((d/"design.v").read_text(encoding="utf-8")))
         if not set(design_order)<=set(design):raise ValueError("无法完整读取当前范围的 Verilog 定义")
-        from rtl_bus_format import concise_bus_assigns, concise_port_declarations
-        design={n:concise_port_declarations(concise_bus_assigns(text)) for n,text in design.items()}
         children="\n".join(design[n] for n in design_order[1:])
         models=""
         if "models" in parts:

@@ -6,7 +6,15 @@ export function managerWiring(host,bar,refresh){
  const button=(label,fn)=>{let b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;};
  function reset(){src=dst=null;msg='';gen++;busy=false;paint();}
  function sync(k){if(k!==key){key=k;reset();}}
- function paint(){bar.replaceChildren();let text=document.createElement('span');text.textContent='源：'+display(src)+' → 目标：'+display(dst);let go=button('连接',run);go.dataset.pmConnect='';go.disabled=!(src&&dst)||busy;bar.append(text,go,button('取消',reset));if(msg){let note=document.createElement('strong');note.textContent=msg;note.setAttribute('role','status');bar.append(note);}}
+ function paint(){
+  bar.replaceChildren();
+  bar.dataset.active=String(Boolean(src||dst||msg));
+  let text=document.createElement('span');text.textContent='表格连线 · 源：'+display(src)+' → 目标：'+display(dst);
+  let go=button('连接',run);go.dataset.pmConnect='';go.disabled=!(src&&dst)||busy;
+  let clear=button('取消',reset);clear.disabled=!(src||dst||msg)||busy;
+  bar.append(text,go,clear);
+  if(msg){let note=document.createElement('strong');note.textContent=msg;note.setAttribute('role','status');bar.append(note);}
+ }
  async function run(){
    if(!src||!dst||busy)return;
    if(src.width!==dst.width||!src.width){msg='位宽不一致或未知，未连接';paint();return;}

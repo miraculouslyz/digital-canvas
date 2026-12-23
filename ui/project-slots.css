@@ -1,0 +1,33 @@
+/* Editor project slots, separate from each project's Editor / Verdi modes. */
+body.has-project-slots {
+  --project-slots-h: 36px;
+  grid-template-rows: var(--project-slots-h) var(--workspace-tabs-h) auto minmax(0, 1fr) auto;
+}
+#projectSlots {
+  height: var(--project-slots-h); z-index: 40;
+  display:flex; align-items:center; gap:8px; padding:0 12px;
+  background:var(--bar); border-bottom:1px solid var(--edge); min-width:0;
+}
+#projectSlotTabs {
+  display:flex; align-items:stretch; flex:1; height:100%; min-width:0;
+  overflow-x:auto; scrollbar-width:thin; gap:3px;
+}
+.project-slot-item {display:inline-flex;align-items:center;flex:none;min-width:0}
+#projectSlotTabs button {
+  min-height:0; border:0; border-radius:4px 4px 0 0; background:transparent;
+  color:var(--muted); font-size:12px; padding:3px 10px;
+  min-width:0; max-width:156px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#projectSlotTabs [aria-selected="true"] {
+  box-shadow:inset 0 -2px var(--accent); color:var(--strong); background:var(--hover);
+}
+#projectSlotTabs .project-slot-close { padding:2px 6px; font-size:14px; }
+#projectSlotTabs button:hover {color:var(--strong);background:var(--hover)}
+#reopenProjectTab {height:25px;min-height:0;font-size:11px;padding:2px 8px}
+#projectSlotStatus:not(:empty) {overflow:hidden;text-overflow:ellipsis;max-width:14rem;color:var(--muted);font-size:12px;}
+#projectSlotPanels {position:fixed; inset:var(--project-slots-h, 0px) 0 0;pointer-events:none; z-index:30}
+.project-slot-frame {position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--base);}
+.project-slot-frame[aria-hidden="true"] {visibility:hidden;pointer-events:none;}
+.project-slot-frame[aria-hidden="false"] {pointer-events:auto;}
+body.has-project-slots #verdiWorkspace {inset: calc(var(--workspace-tabs-h) + var(--project-slots-h)) 0 0;}
+body[data-project-slot="child"] #workspaceTabs {visibility:hidden;pointer-events:none;}

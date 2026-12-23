@@ -1,0 +1,10 @@
+.tag-bit-picker {width:min(510px,calc(100vw - 28px)); max-height:calc(100dvh - 34px); overflow:auto; box-sizing:border-box}
+.tag-bit-picker h2 {margin:0 0 .6rem}
+.tag-bit-picker .tag-bit-range {font-family:ui-monospace,monospace; overflow-wrap:anywhere; margin:.2rem 0}
+.tag-bit-picker .tag-bit-hint {color:var(--muted); margin:.35rem 0 .75rem; font-size:12px}
+.tag-bit-picker .tag-bit-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(44px,1fr)); gap:6px; max-height:260px; overflow:auto}
+.tag-bit-picker .tag-bit-grid button {min-width:0; padding:4px 6px; font-variant-numeric:tabular-nums}
+.tag-bit-picker .tag-bit-grid button[aria-pressed="true"] {color:var(--strong); border-color:var(--accent); background:color-mix(in srgb,var(--accent) 30%,var(--surface,transparent))}
+.tag-bit-picker .tag-bit-summary {display:inline-block; color:var(--muted); margin:.6rem 0}
+.tag-bit-picker .tag-bit-pager:not([hidden]), .tag-bit-picker .tag-bit-actions {display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:flex-end}
+.tag-bit-picker .tag-bit-actions {margin-top:.25rem; border-top:1px solid var(--edge); padding-top:.6rem}

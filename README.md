@@ -3,12 +3,12 @@
 # Digital Canvas
 
 **本地运行的数字 IC 原理图工作台与 RTL 浏览器**  
-绘制门级电路图 · 浏览层级 Verilog / SystemVerilog · 离线整理 Verdi KDB 快照 · 导出 Verilog 与出版级 SVG
+绘制门级电路图 · 浏览层级 Verilog / SystemVerilog · 离线整理 Verdi KDB 快照 · 导出 Verilog、SVG 与高清 PNG
 
 **Local-first Digital IC Schematic Editor & RTL Viewer**  
-Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog designs, organize offline Verdi KDB snapshots, and export clean Verilog or SVG — all running locally in your browser.
+Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog designs, organize offline Verdi KDB snapshots, and export clean Verilog, SVG, or high-resolution PNG — all running locally in your browser.
 
-[![Version](https://img.shields.io/badge/version-v0.5.0-2563eb?style=flat-square)](RELEASE.md)
+[![Version](https://img.shields.io/badge/version-v0.5.3-2563eb?style=flat-square)](RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
@@ -47,12 +47,16 @@ Draw gate-level logic diagrams, inspect hierarchical Verilog/SystemVerilog desig
 </div>
 
 ### 2. 现代化交互工作台
+- **复杂电路阅读降噪**：可按关键词淡化或隐藏时钟、复位网络，显示总线斜杠位宽标；仅改变展示，不修改电气连接。
+- **多工程标签**：在同一页面切换多个工程，各自保留视图及撤销历史；关闭标签不删除工程。
+- **单元管理**：本层实例按名称或类型排序，分屏同步查看模型；支持标准单元替换、手动映射引脚与撤销。
 - **左侧「层级 + 信号」上下融合面板**：上半区展开实例树，下半区同步显示当前层端口与内部网络，切换模块时自动保留信号搜索关键词，支持一键隐藏/恢复单根信号。
 - **可拖动悬浮工具栏（Dock）**：按住工具栏左侧六点抓手可拖放到画布任意位置并按工作区记住位置，拖回顶部自动磁吸，双击抓手一键复位。
 - **网络标色延伸至终端引脚**：选中连线按 `9`（或点击悬浮胶囊色点）即可整网标色，所有相连引脚同步高亮；共享总线引脚支持多色并列显示。
 - **高度可定制**：支持浅色 / 深色主题、自定义画布底色、网格样式（点阵 / 方格线 / 隐藏）、空白处左键平移开关、`Ctrl+K` 全局命令与符号搜索，以及浏览器本地自定义快捷键。
 
-### 3. 出版级 SVG 与工程交付
+### 3. 出版级 SVG、高清 PNG 与工程交付
+- **高清 PNG**：导出 → 图片，可下载 SVG、2×/3× PNG 或复制 PNG 到剪贴板（需要浏览器支持）。提供当前主题、白底彩色、黑白线稿及透明背景预设。
 - **一键黑白线稿 + 四类独立线宽**：开启「黑白线稿」即可切换白底黑线无填色风格（工作台界面仍可保持深色），并可分别微调通用门、标准单元、子模块与连线粗细，导出 **SVG** 时自动去掉网格与编辑手柄，适合直接插入论文、PPT 或规格文档。
 - **可控的工程导出**：**「保存」** 下载可继续编辑的 `.canvas.json`，默认**不附带**已保存的 Verilog 源码与仿真模型，需要时可手动勾选附带；**「导出」** 分开导出 Verilog、通用门级网表和 SVG，并使用当前实例名（Verilog 和网表不含外观标注）。
 
@@ -114,7 +118,7 @@ python3 -m venv .venv
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 ```
 
-看到 `Digital Canvas 0.4.3 · http://127.0.0.1:8765` 即启动成功。
+看到 `Digital Canvas 0.5.3 · http://127.0.0.1:8765` 即启动成功。
 
 ### Step 2：打开浏览器，30 秒体验第一个电路
 
@@ -160,7 +164,7 @@ python server.py --port 8766 --offline-kdb /path/to/example.kdb.zip
 
 ## 5 分钟上手指南
 
-**端口与连接工作台（0.5.0）**：打开底部「端口与连接」，按类型查看本层端口和单元引脚，定位网络、建立或断开连接，也可把引脚引出为模块端口。连接检查列出悬空输入等告警，并可定位到对应端点。新建子模块时可在表单定义端口方向、名称、类型与位宽。详见[工作台说明](MANAGER.md)。
+**端口与连接工作台（0.5.3）**：打开底部「端口与连接」，按类型查看本层端口和单元引脚，定位网络、建立或断开连接，也可把引脚引出为模块端口。连接检查列出悬空输入等告警，并可定位到对应端点。新建子模块时可在表单定义端口方向、名称、类型与位宽。新增网络列内联编辑、批量引出端口、同名互联预览、连接检查快捷修复及 Driver → Loads 网络视图。详见[工作台说明](MANAGER.md)。
 
 **分层导出**：从顶栏「导出」选 Verilog、通用门级网表或图片。Verilog 与网表分开，可自当前层级选择顶层、子模块及单元模型；SVG 只导出图形，不改变电气连接。详见[通用门级网表说明](docs/Generic-Gate-Export.md)。
 
@@ -235,8 +239,9 @@ digital-canvas/
 
 ## 版本动态
 
-当前公开最新版为 **v0.5.0**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+当前公开最新版为 **v0.5.3**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
 
+- **v0.5.3（含 0.5.1–0.5.2 改进）**：高清 PNG、时钟/复位降噪、总线位宽标、批量连接工作台、同页多工程、位选 TAG 和单元替换；前端模块化与 HDL 导出格式修正。
 - **v0.5.0**：底部「端口与连接」工作台，支持引出端口、编辑连接和定位连接告警；可表单创建带端口的子模块，并分层导出 Verilog 或通用门级网表。
 - **v0.4.6**：可同时打开独立工程窗口，支持模块重命名、逻辑常量与网络标签，并改进连线、多选复制和文字标注。
 - **v0.4.5（含 0.4.4 改进）**：离线 Verdi 图稿可保存和恢复；支持连续标注、线网端点导航和视角书签。

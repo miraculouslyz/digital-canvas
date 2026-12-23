@@ -6,7 +6,8 @@ export function mountDraggableDock({ dock, grip, viewport, selectionPill, storag
   const MARGIN = 8;
   const SNAP_CENTER_X = 14;
   const SNAP_TOP_Y = 22;
-  let custom = null; // { left, top } in viewport px, or null when docked at default top-center
+  let custom = null; // clamped rendered { left, top } in viewport px, or null at default top-center
+  let desired = null; // user-intended { left, top } preserved across transient viewport resizes (e.g. Manager dock)
   let drag = null;
 
   function loadSaved() {
@@ -45,9 +46,10 @@ export function mountDraggableDock({ dock, grip, viewport, selectionPill, storag
     selectionPill.style.top = (overlapsTopCenter ? Math.round(dockBottom + 8) : 10) + "px";
   }
 
-  function applyPosition(pos, { save = false } = {}) {
+  function applyPosition(pos, { save = false, updateDesired = true } = {}) {
     if (!pos) {
       custom = null;
+      desired = null;
       dock.removeAttribute("data-dock-free");
       dock.style.removeProperty("left");
       dock.style.removeProperty("top");
@@ -66,11 +68,12 @@ export function mountDraggableDock({ dock, grip, viewport, selectionPill, storag
     const left = Math.min(maxLeft, Math.max(MARGIN, pos.left));
     const top = Math.min(maxTop, Math.max(MARGIN, pos.top));
     custom = { left, top };
+    if (updateDesired) desired = { left, top };
     dock.dataset.dockFree = "true";
     dock.style.left = Math.round(left) + "px";
     dock.style.top = Math.round(top) + "px";
     dock.style.transform = "none";
-    if (save) persist(custom);
+    if (save) persist(desired || custom);
     syncSelectionPill();
   }
 
@@ -135,7 +138,7 @@ export function mountDraggableDock({ dock, grip, viewport, selectionPill, storag
     } catch {}
     if (!finished.moved) return;
     if (finished.snappedDefault) persist(null);
-    else if (custom) persist(custom);
+    else if (desired || custom) persist(desired || custom);
     syncSelectionPill();
   }
 
@@ -158,9 +161,10 @@ export function mountDraggableDock({ dock, grip, viewport, selectionPill, storag
     });
   }
 
-  // Keep custom position clamped inside viewport when window/sidebars/dock size changes.
+  // Keep custom position clamped inside viewport when window/sidebars/Manager dock size changes,
+  // while preserving `desired` so closing Manager smoothly restores a bottom-placed dock.
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
-    if (custom) applyPosition(custom, { save: false });
+    if (desired || custom) applyPosition(desired || custom, { save: false, updateDesired: false });
     else syncSelectionPill();
   }) : null;
   ro?.observe(viewport);
@@ -169,13 +173,14 @@ export function mountDraggableDock({ dock, grip, viewport, selectionPill, storag
   // Restore saved position on mount (after layout is measurable).
   const initial = loadSaved();
   if (initial) {
-    requestAnimationFrame(() => applyPosition(initial, { save: false }));
+    desired = initial;
+    requestAnimationFrame(() => applyPosition(desired, { save: false, updateDesired: false }));
   }
 
   return {
     reset,
     sync: () => {
-      if (custom) applyPosition(custom, { save: false });
+      if (desired || custom) applyPosition(desired || custom, { save: false, updateDesired: false });
       else syncSelectionPill();
     }
   };

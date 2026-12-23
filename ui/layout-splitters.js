@@ -164,3 +164,55 @@ export function mountLayoutSplitters() {
     });
   }
 }
+
+export function mountSidebarSectionHandles() {
+  const clamp = (n) => Math.min(2400, Math.max(56, n));
+  for (const pane of document.querySelectorAll("[data-side-section]")) {
+    const key = "dc.sidebar.section." + pane.dataset.sideSection;
+    const handle = document.createElement("div");
+    handle.className = "hier-row-splitter sidebar-section-handle";
+    handle.setAttribute("role", "separator");
+    handle.setAttribute("aria-orientation", "horizontal");
+    handle.setAttribute("aria-label", "调整" + pane.dataset.sideName + "高度");
+    handle.title = "上下拖动调节高度；双击恢复默认";
+    handle.tabIndex = 0;
+    pane.after(handle);
+    function setHeight(value, save = false) {
+      const px = value === null ? null : Math.round(clamp(value));
+      if (px === null) pane.style.removeProperty("--side-section-size");
+      else pane.style.setProperty("--side-section-size", px + "px");
+      pane.toggleAttribute("data-side-sized", px !== null);
+      if (save) {
+        try { if (px === null) localStorage.removeItem(key); else localStorage.setItem(key, String(px)); } catch {}
+      }
+    }
+    try { const saved = Number(localStorage.getItem(key)); if (saved >= 56) setHeight(saved); } catch {}
+    let drag = null;
+    handle.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      drag = { id:e.pointerId, y:e.clientY, height:pane.getBoundingClientRect().height, changed:false };
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add("dragging");
+    });
+    handle.addEventListener("pointermove", e => {
+      if (drag?.id !== e.pointerId) return;
+      drag.changed = true;
+      setHeight(drag.height + e.clientY - drag.y);
+    });
+    const finish = e => {
+      if (drag?.id !== e.pointerId) return;
+      if (drag.changed) setHeight(pane.getBoundingClientRect().height, true);
+      drag = null;
+      handle.classList.remove("dragging");
+    };
+    for (const type of ["pointerup","pointercancel","lostpointercapture"]) handle.addEventListener(type, finish);
+    handle.addEventListener("dblclick", () => setHeight(null, true));
+    handle.addEventListener("keydown", e => {
+      if (!["ArrowUp","ArrowDown","Home"].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setHeight(e.key === "Home" ? null : pane.getBoundingClientRect().height + (e.key === "ArrowUp" ? -24 : 24), true);
+    });
+  }
+}

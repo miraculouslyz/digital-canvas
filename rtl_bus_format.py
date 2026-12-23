@@ -66,3 +66,13 @@ PORT_NET_PAIR=re.compile(
 def concise_port_declarations(module):
     """Merge only an adjacent port + plain wire with byte-identical declarators."""
     return PORT_NET_PAIR.sub(lambda m: "  "+m[1]+" wire"+m["sig"]+";"+m["nl"], module)
+
+
+GENERATED_MODULE = re.compile(r"(?ms)^module[ \t]+.*?^endmodule\b")
+
+def format_generated_verilog(text):
+    """Compact each generated definition independently; never rewrite library source text."""
+    return GENERATED_MODULE.sub(
+        lambda match: concise_port_declarations(concise_bus_assigns(match.group())),
+        text,
+    )

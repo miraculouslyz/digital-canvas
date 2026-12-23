@@ -59,9 +59,9 @@ def _project_handler(path, port, offline_kdb=None):
                 if u.path=="/api/verdi-live/status":
                     return self.send({"available":live.available(),"can_mutate":False,
                                       **({"offline":True} if getattr(live,"offline",False) else {})})
-                if u.path in ("/","/workspace/verdi","/workspace-tabs.js","/shortcuts.js","/app.js","/style.css"):
-                    fn,typ={"/workspace/verdi":("index.html","text/html; charset=utf-8"),"/workspace-tabs.js":("workspace-tabs.js","text/javascript; charset=utf-8"),"/shortcuts.js":("shortcuts.js","text/javascript; charset=utf-8"),"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}[u.path]
-                    return self.send((ROOT/fn).read_bytes(),kind=typ,workspace_frame=u.path=="/workspace/verdi")
+                if u.path in ("/","/workspace/verdi","/workspace/project","/workspace-tabs.js","/shortcuts.js","/app.js","/style.css"):
+                    fn,typ={"/workspace/verdi":("index.html","text/html; charset=utf-8"),"/workspace/project":("index.html","text/html; charset=utf-8"),"/workspace-tabs.js":("workspace-tabs.js","text/javascript; charset=utf-8"),"/shortcuts.js":("shortcuts.js","text/javascript; charset=utf-8"),"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}[u.path]
+                    return self.send((ROOT/fn).read_bytes(),kind=typ,workspace_frame=u.path in ("/workspace/verdi","/workspace/project"))
                 if u.path.startswith("/ui/"):
                     ui_root=(ROOT/"ui").resolve()
                     rel=u.path[len("/ui/"):]
@@ -74,6 +74,9 @@ def _project_handler(path, port, offline_kdb=None):
                     if u.path=="/api/project":return self.send(p)
                     if u.path=="/api/project-export":
                         return self.send(e.project_download(p,a.get("include_source")==["1"]))
+                    if u.path=="/api/cell-replacement":
+                        import cell_replacement
+                        return self.send(cell_replacement.options(e,p,a.get("module",[p["top"]])[0],a.get("cell",[""])[0]))
                     if u.path=="/api/manager-promote":
                         import manager_promote
                         return self.send(manager_promote.preview(e,p,a.get("module",[p["top"]])[0],a.get("cell",[""])[0],a.get("pin",[""])[0],a.get("name",[None])[0]))
@@ -81,10 +84,13 @@ def _project_handler(path, port, offline_kdb=None):
                     if u.path=="/api/manager/connections":
                         import manager_connections
                         return self.send(manager_connections.connections(p,a.get("module",[p["top"]])[0]))
+                    if u.path=="/api/manager/workbench":
+                        import manager_workbench
+                        return self.send(manager_workbench.view(p,a.get("module",[p["top"]])[0]))
                     if u.path=="/api/manager/checks":
                         import manager_checks
                         return self.send(manager_checks.check_scope(p,a.get("module",[p["top"]])[0]))
-                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.5.0"})
+                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"modules":[k for k,v in p["design"]["modules"].items() if not e.blackbox(v)],"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.5.3"})
                     if u.path=="/api/view":
                         try:
                             return self.send(e.view(p,a.get("module",[p["top"]])[0],a.get("focus",[""])[0],full=a.get("full")==["1"]))
@@ -317,8 +323,8 @@ def app(path, port, offline_kdb=None):
         def route(self,method):
             if not self.local():return
             if self.path=="/project-windows/new" and method=="do_POST":
-                # A deliberate same-origin form submit opens its browsing context
-                # synchronously, without popup permissions or a second TCP port.
+                # Allocate a separate backing project for an in-page tab.
+                # Keep the same-origin POST guard for both JSON and form callers.
                 if self.headers.get("Origin")!="http://"+self.headers["Host"]:
                     return self.send({"error":"需要从当前 Digital Canvas 页面打开窗口。"},403)
                 if self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length","0")!="0":
@@ -329,10 +335,20 @@ def app(path, port, offline_kdb=None):
                     key=uuid4().hex
                     atomic(folder/(key+".canvas.json"),json.dumps(e.blank()).encode())
                 except OSError as ex:return self.send({"error":"无法建立窗口工程："+str(ex)},500)
+                if self.headers.get("Accept")=="application/json":
+                    return self.send({"project_window":key},201)
                 self.send_response(303)
                 self.send_header("Location","/?project-window="+key)
                 self.send_header("Cache-Control","no-store")
                 self.send_header("Content-Length","0");self.end_headers();return
+            if method=="do_GET" and urlparse(self.path).path=="/workspace/project":
+                keys=parse_qs(urlparse(self.path).query,keep_blank_values=True).get("project-window",[])
+                if len(keys)!=1:return self.send({"error":"无效的工程窗口地址。"},400)
+                try:
+                    with session(keys[0]):
+                        return primary.do_GET(self)
+                except MissingWindow as ex:return self.send({"error":str(ex)},404)
+                except (ValueError,OSError) as ex:return self.send({"error":str(ex)},400)
             if not self.path.startswith("/w/"):
                 return getattr(primary,method)(self)
             match=re.fullmatch(r"/w/([0-9a-f]{32})(/api/[^#]*)",self.path)
@@ -361,6 +377,6 @@ if __name__=="__main__":
     ap.add_argument("--project",type=Path,default=Path("projects/current.canvas.json"))
     ap.add_argument("--offline-kdb",type=Path,help="open this portable KDB snapshot in the Verdi tab")
     ns=ap.parse_args()
-    print(f"Digital Canvas 0.5.0 · http://127.0.0.1:{ns.port}",flush=True)
+    print(f"Digital Canvas 0.5.3 · http://127.0.0.1:{ns.port}",flush=True)
     with app(ns.project.resolve(),ns.port,ns.offline_kdb) as httpd:
         httpd.serve_forever()
