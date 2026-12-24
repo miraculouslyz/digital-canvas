@@ -65,6 +65,12 @@ def test(page, mode, project):
     font.fill("24")
     font.press("Tab")
     expect(group.locator("text").first).to_have_attribute("font-size","24")
+    # Measured text viewport must fit the actual physical selection frame.
+    # Compare transformed DOM bounds, rather than approximating font widths.
+    def verify_bounds():
+        return group.evaluate("""g=>{const frame=g.querySelector('rect'),r=frame.getBoundingClientRect(),v=g.querySelector('[data-role=annotation-text-viewport]').getBoundingClientRect();
+          return v.left>=r.left-.5&&v.top>=r.top-.5&&v.right<=r.right+.5&&v.bottom<=r.bottom+.5;}""")
+    assert verify_bounds()
     frame.check()
     expect(group.locator("rect")).not_to_have_attribute("stroke","none")
     frame.uncheck()
@@ -75,6 +81,7 @@ def test(page, mode, project):
             q(button).click()
         d = event.value
         return d.suggested_filename, Path(d.path()).read_bytes()
+    q("#exportMenu").click(); q("#exportImageMode").click()
     _, data = download("#exportSVG")
     svg = ET.fromstring(data)
     matches = [g for g in svg.findall(".//s:g[@data-figure]",NS) if "测试" in "".join(g.itertext())]

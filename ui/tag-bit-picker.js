@@ -23,7 +23,7 @@ export function formatTagSelection(indices, step) {
   }
   return parts.join(",");
 }
-export function chooseTagBits(name, [left, right]) {
+export function chooseTagBits(name, [left, right], options={}) {
   if (!document.querySelector('link[href="/ui/tag-bit-picker.css"]')) {
     const css = document.createElement("link");
     css.rel = "stylesheet"; css.href = "/ui/tag-bit-picker.css";
@@ -37,7 +37,7 @@ export function chooseTagBits(name, [left, right]) {
   const dlg = element("dialog", null, "tag-bit-picker");
   dlg.id = "tagBitPicker";
   dlg.setAttribute("aria-labelledby", "tagBitPickerTitle");
-  const title = element("h2", "TAG 选位");
+  const title = element("h2", options.title||"TAG 选位");
   title.id = "tagBitPickerTitle";
   const range = element("p", (name || "总线") + " [" + left + ":" + right + "]", "tag-bit-range");
   const hint = element("p", "点击位号选择，可多选。Shift＋点击可成组选取。", "tag-bit-hint");
@@ -56,8 +56,8 @@ export function chooseTagBits(name, [left, right]) {
   let finish;
   const clear = button("清空", () => { selected.clear(); anchor = null; sync(); });
   const cancel = button("取消", () => finish(undefined));
-  const all = button("绑定整根", () => finish(null));
-  const bind = button("绑定所选位", () => {
+  const all = button(options.allText||"绑定整根", () => finish(null));
+  const bind = button(options.selectedText||"绑定所选位", () => {
     const values = [...selected].sort((a,b) => (a-b)*step);
     if (values.length) finish(values.length === width ? null : formatTagSelection(values,step));
   }, "primary");

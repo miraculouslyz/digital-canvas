@@ -886,6 +886,25 @@ def set_cell_display_name(p,m,mod,cell,value):
 
 def apply(p,mod,ops):
     if not isinstance(ops,list) or not 1<=len(ops)<=250: raise ValueError("Supply 1–250 operations")
+    if any(o.get("op") in ("set_top","delete_module") for o in ops):
+        if len(ops)!=1 or p.get("verdi_connectivity_pilot"):
+            raise ValueError("层级管理需要单独提交到可编辑工程")
+        o=ops[0];target=o.get("target");m=module(p,target)
+        modules=p["design"]["modules"]
+        if o["op"]=="set_top":
+            if mi.missing(m):raise ValueError("缺少 RTL 的占位模块不能设为顶层")
+            if target==p["top"]:return p
+            for n,d in modules.items():
+                d.setdefault("attributes",{}).pop("top",None)
+                if n==target:d["attributes"]["top"]="1"
+            p["top"]=target
+        else:
+            if target==p["top"]:raise ValueError("不能删除当前顶层，请先设置其他模块为顶层")
+            references=[n+"."+inst for n,d in modules.items() for inst,c in d.get("cells",{}).items() if c["type"]==target]
+            if references:raise ValueError("模块仍被 "+str(len(references))+" 个实例引用，请先删除或替换实例："+", ".join(references[:5]))
+            modules.pop(target)
+            for key in _MODULE_TABLES:p.get(key,{}).pop(target,None)
+        return p
     if any(o.get("op")=="edit_module_interface" for o in ops):
         if len(ops)!=1:raise ValueError("请单独提交模块引脚编辑")
         return mi.edit(sys.modules[__name__],p,ops[0])
@@ -1328,6 +1347,9 @@ def layout_symbol(p,cell,scope=None,instance=None):
 def layout_cell_size(p,n,label,cell):
     shape=p.get("cell_geometry",{}).get(n,{}).get(label)
     if shape:return (shape["height"],shape["width"]) if shape.get("rotation",0)%180 else (shape["width"],shape["height"])
+    if p["design"]["modules"].get(cell["type"],{}).get("attributes",{}).get("dcv_bus_hub")=="1":
+        import bus_hub
+        return bus_hub.compact_size(sum(v=="input" for v in dirs(p,cell).values()))
     _,kind,_=layout_symbol(p,cell,n,label)
     if kind.startswith("CMP_"):return 136,88
     if kind.startswith("DFF"):
@@ -1361,6 +1383,11 @@ def layout_pin_y(p,cell,pin,height,scope=None,instance=None):
             return 3
         left.sort(key=role)
     side=pin in right
+    if p["design"]["modules"].get(cell["type"],{}).get("attributes",{}).get("dcv_bus_hub")=="1":
+        import bus_hub
+        left.sort(key=lambda k:int(k[1:]) if re.fullmatch(r"I[0-9]+",k) else 999)
+        if pin in left or side:
+            return bus_hub.compact_pin_y(len(left),0 if side else left.index(pin),side)*height/bus_hub.compact_size(len(left))[1]
     group=right if side else left
     if pin not in group:return height/2
     idx=group.index(pin)
@@ -1560,8 +1587,15 @@ def wire_signal_metadata(m,edges,label):
         aliases=port_aliases.get(identity,[])
         # Keep the drawn port name for aliases; otherwise prefer a real named signal/bit select.
         shown=next((endpoint for endpoint in at_ports if endpoint in aliases),None) or label(ordered)
-        out.append({"id":ids[identity],"name":shown,"ports":list(dict.fromkeys([*at_ports,*aliases])),
-                    "whole":vectors[a]==vectors[b] and len(vectors[a])==w})
+        meta={"id":ids[identity],"name":shown,"ports":list(dict.fromkeys([*at_ports,*aliases])),
+                    "whole":vectors[a]==vectors[b] and len(vectors[a])==w}
+        # The hub's selectable labels must describe the actual ordered source
+        # conductors. Keep the identity compact for ordinary consecutive buses.
+        rec=m["netnames"].get(shown) or m["ports"].get(shown)
+        if rec and tuple(rec["bits"])==ordered:
+            meta.update(hub_label=shown,hub_range=port_range(rec) or [w-1,0])
+        if ordered!=identity:meta["hub_order"]=".".join(map(str,ordered))
+        out.append(meta)
     return out
 
 EDITOR_INLINE_LIMIT=600
@@ -1793,6 +1827,17 @@ def remove_standard_cell(p,t):
     del mods[t]
     for field in ("symbols","source_views","cell_groups"):
         p.get(field,{}).pop(t,None)
+
+def detached_definitions(p):
+    """Definitions not reachable from the current instance top, not deleted."""
+    mods=p["design"]["modules"];pending=[p["top"]];seen=set()
+    while pending:
+        n=pending.pop()
+        if n in seen or n not in mods:continue
+        seen.add(n)
+        pending.extend(c["type"] for c in mods[n].get("cells",{}).values()
+                       if c["type"] in mods and design_module(mods[c["type"]]))
+    return sorted(k for k,v in mods.items() if k not in seen and design_module(v))
 
 def hierarchy(p,path,offset=0):
     if not isinstance(path,list) or len(path)>32 or type(offset) is not int or not 0<=offset<=10_000_000:

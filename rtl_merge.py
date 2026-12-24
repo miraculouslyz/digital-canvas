@@ -40,7 +40,10 @@ def empty_definition(e,p,n):
             and all(type(b) is int for b in bits) and len(bits)==len(set(bits)))
 
 
-def incoming(e,p,sources,libs=None,top="",source_names=None,lib_info=None):
+def incoming(e,p,sources,libs=None,top="",source_names=None,lib_info=None,root_policy="auto"):
+    if root_policy not in ("auto","keep","promote"):
+        raise ValueError("无效的 RTL 导入层级策略")
+    previous_top=p["top"]
     if p.get("verdi_connectivity_pilot"):
         raise ValueError("只读 Verdi 工程不能合并 RTL，请新建可编辑工程。")
     mods=p["design"]["modules"]
@@ -147,7 +150,7 @@ def incoming(e,p,sources,libs=None,top="",source_names=None,lib_info=None):
     # A brand-new initial placeholder is not a real definition. Remove it only
     # if it is truly empty, not referenced, and wasn't supplied by the import.
     drop=(p["top"]=="top" and len(mods)==1 and empty_definition(e,p,"top")
-          and "top" not in added+filled and root!="top"
+          and "top" not in added+filled and root!="top" and root_policy!="keep"
           and not any(c["type"]=="top" for m in future.values() for c in m["cells"].values()))
     if drop:
         mods.pop("top")
@@ -166,13 +169,35 @@ def incoming(e,p,sources,libs=None,top="",source_names=None,lib_info=None):
                 if cell["type"]==n:
                     cell["port_directions"]=e.mi.directions(mods[n])
                     e.mi.clean_geometry(e,p,parent)
-    # Filling a missing child doesn't make it the root of its existing parent.
-    if root in resolved and any(c["type"]==root for m in mods.values() for c in m["cells"].values()):
-        root=p["top"]
-    # top flag is Yosys metadata; only the real current top is marked.
-    for n,m in mods.items():
-        m.setdefault("attributes",{}).pop("top",None)
-        if n==root:m["attributes"]["top"]="1"
+    # The compiled RTL root is not necessarily the project's top. A module
+    # imported into a blank definition may be unrelated to the former top;
+    # re-rooting in that case hides the user's entire existing hierarchy.
+    imported_top=root
+    def reaches(start,target):
+        pending=[start];seen=set()
+        while pending:
+            n=pending.pop()
+            if n==target:return True
+            if n in seen or n not in mods:continue
+            seen.add(n)
+            pending.extend(c["type"] for c in mods[n].get("cells",{}).values()
+                           if c["type"] in mods and not e.blackbox(mods[c["type"]]))
+        return False
+    if drop or root_policy=="promote":
+        root=imported_top
+    elif root_policy=="keep":
+        root=previous_top
+    elif imported_top!=previous_top and reaches(imported_top,previous_top):
+        root=imported_top  # new upper-level wrapper of the previous design
+    else:
+        root=previous_top  # independent submodule or fill of an existing child
+    for n in added+filled:
+        mods[n].setdefault("attributes",{}).pop("top",None)
+    if root!=previous_top or root in added+filled:
+        for n,m in mods.items():
+            m.setdefault("attributes",{}).pop("top",None)
+            if n==root:m["attributes"]["top"]="1"
     p["top"]=root
     return p,{"added_modules":sorted(added+filled),"reused_modules":sorted(reused),
-              "filled_modules":sorted(filled)}
+              "filled_modules":sorted(filled),"imported_top":imported_top,
+              "previous_top":previous_top,"top_changed":root!=previous_top}

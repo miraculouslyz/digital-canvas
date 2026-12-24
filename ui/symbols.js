@@ -23,6 +23,7 @@ export const CATALOG_GATES = new Set([
 ]);
 
 export const DEFAULT_WIDTH = 170;
+export const busHubDimensions=count=>[56,Math.max(36,20+16*(count-1))];
 export const MODULE_PORT_WIDTH = 24;
 export const MODULE_PORT_LABEL_GAP = 6;
 export const MODULE_PORT_BODY_GAP = 6;
@@ -84,6 +85,7 @@ export function symbolType(cell) {
 
 export function pinRows(c) {
   const kind = symbolType(c), left = c.pins.filter(p => p.direction !== "output"), right = c.pins.filter(p => p.direction === "output");
+  if(c.bus_hub)left.sort((a,b)=>Number(a.name.slice(1))-Number(b.name.slice(1)));
   const names = c.rtl_symbol?.inputs ?? (kind === "MUX" ? ["A", "B", "S"] : []);
   if (names.slice(0, left.length).length === left.length && left.every(p => names.includes(p.name)))
     left.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
@@ -98,6 +100,7 @@ export function pinRows(c) {
 
 const rowsOutputCount=c=>c.pins?.reduce((n,p)=>n+(p.direction==='output'),0)??0;
 export function portY(c, p, i, side, { kind, mid, left, right }) {
+  if(c.bus_hub)return side?c.dim[1]/2:10+16*i;
   if (kind === "custom") {
     const count = (side ? right : left).length;
     const v = c.symbol.anchors[p.name] ?? 100 * (i + 1) / (count + 1);
@@ -175,6 +178,7 @@ export function cellPins(c, rows) {
     const item = { p, x, y, edge, w: labelWidth(value), text: compact ? value : null };
     placed.push(item); sideGroups[edge].push(item);
   });
+  if(c.bus_hub)return placed; // Pin positions and tooltips remain, but no bulky pin labels.
   if (!rows.kind && !rows.op) {
     // A top/bottom pin gets a readable label outside the module outline.
     for (const edge of ["left","right"]) sideGroups[edge].sort((a,b)=>a.y-b.y);
@@ -517,4 +521,31 @@ export function buildModuleBox(c, on, ctx) {
     "vector-effect": "non-scaling-stroke", "pointer-events": "all",
     "data-hit": "cell", "data-role": "module-outline", ...(c.missing_definition?{"stroke-dasharray":"6 3","data-missing-definition":"yes"}:{})
   });
+}
+
+// Compact bus-entry glyph: independent thin taps into a thick bus, not a box.
+// Layout, draggable hit target and real pin coordinates share the same bounds.
+export function buildBusHub(c,on,rows,ctx){
+  const {paint,cellStroke,txt}=ctx,[x,y]=c.xy,[w,h]=c.dim;
+  const cx=x+w*.56, mid=y+h/2,ink=on?paint("accent"):paint("outline");
+  const group=sv("g",{"data-role":"bus-hub-body","data-bus-hub":"yes",stroke:ink,fill:"none","stroke-linejoin":"round","stroke-linecap":"round","stroke-width":strokeNumber(cellStroke(c)*(on?1.35:1))});
+  group.append(sv("rect",{x,y,width:w,height:h,fill:"transparent",stroke:"none","pointer-events":"all","data-hit":"cell","data-editor-only":"yes"}));
+  const pins=cellPins(c,rows);const merges=[];
+  for(const {p,x:px,y:py,edge} of pins){
+    const xx=x+px,yy=y+py;
+    if(p.direction==="output"){
+      const d=edge==="right"?"M"+cx+" "+mid+" H"+xx+" V"+yy:"M"+cx+" "+mid+" V"+yy+" H"+xx;
+      group.append(sv("path",{d,"data-role":"bus-hub-trunk","stroke-width":3.5,"vector-effect":"non-scaling-stroke"}));
+    }else{
+      const target=yy===mid?mid:yy+Math.sign(mid-yy)*Math.min(6,Math.abs(mid-yy));
+      merges.push(target);
+      const bend=edge==="left"?x+w*.28:edge==="right"?x+w*.78:xx;
+      const d=edge==="left"||edge==="right"?"M"+xx+" "+yy+" H"+bend+" L"+cx+" "+target:"M"+xx+" "+yy+" V"+target+" H"+cx;
+      group.append(sv("path",{d,"data-role":"bus-hub-tap","vector-effect":"non-scaling-stroke"}));
+    }
+  }
+  group.append(sv("path",{d:"M"+cx+" "+Math.min(mid,...merges)+" V"+Math.max(mid,...merges),"data-role":"bus-hub-trunk","stroke-width":3.5,"vector-effect":"non-scaling-stroke"}));
+  const total=rows.right[0]?.width;
+  if(total&&w>=48&&h>=35)group.append(txt(x+w*.82,mid-5,String(total),{"text-anchor":"middle","font-size":9,fill:ink,stroke:"none","data-role":"bus-hub-width","pointer-events":"none"}));
+  return group;
 }

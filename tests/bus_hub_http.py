@@ -111,6 +111,56 @@ class BusHubTest(unittest.TestCase):
                       assign ok=(bus=={flag,data,last}) && (tap=={flag,last});
                     endmodule""")
                     e.yosys(f"read_verilog {f} check.v; hierarchy -check -top proof; flatten; opt; sat -verify -prove ok 1",temp)
+    def test_independent_bits_from_same_bus_and_another_net_delete_undo(self):
+        # data declaration is [2:4], so bit 2 is its MSB, bit 4 its LSB.
+        a={"edge":EDGE("data"),"label":"data","selection":"2"}
+        b={"edge":EDGE("data"),"label":"data","selection":"4"}
+        status,result=self.ops(0,dict(op="add_bus_hub",sources=[a,{"edge":EDGE("flag")},b],center=[420,210]))
+        self.assertEqual(status,200,result)
+        p=self.req("project")[1];m=e.module(p,"top");cell=m["cells"]["u_bus_hub_1"]
+        bits=m["ports"]["data"]["bits"]
+        self.assertEqual(cell["connections"]["I1"],[bits[2]])
+        self.assertEqual(cell["connections"]["I3"],[bits[0]])
+        self.assertEqual(len(cell["connections"]["Y"]),3)
+        self.assertEqual(m["ports"],e.module(self.initial,"top")["ports"])
+        status,result=self.ops(1,dict(op="remove_cell",cell="u_bus_hub_1"))
+        self.assertEqual(status,200,result)
+        q=self.req("project")[1];self.assertNotIn("u_bus_hub_1",e.module(q,"top")["cells"])
+        self.assertNotIn("stub_bus_hub_1",q.get("open_wires",{}).get("top",{}))
+        self.assertEqual(self.req("undo",{"revision":2})[0],200)
+        self.assertEqual(e.module(self.req("project")[1],"top")["cells"]["u_bus_hub_1"],cell)
+        self.assertEqual(self.req("redo",{"revision":3})[0],200)
+        self.assertNotIn("u_bus_hub_1",e.module(self.req("project")[1],"top")["cells"])
+    def test_sparse_select_overlap_rejected(self):
+        a={"edge":EDGE("data"),"label":"data","selection":"2,4"}
+        b={"edge":EDGE("data"),"label":"data","selection":"3:4"}
+        before=self.req("project")[1]
+        self.assertEqual(self.ops(0,dict(op="add_bus_hub",sources=[a,b],center=[400,300]))[0],400)
+        self.assertEqual(self.req("project")[1],before)
+        b["selection"]="3"
+        status,r=self.ops(0,dict(op="add_bus_hub",sources=[a,b],center=[400,300]))
+        self.assertEqual(status,200,r)
+        m=e.module(self.req("project")[1],"top");bits=m["ports"]["data"]["bits"]
+        self.assertEqual(m["cells"]["u_bus_hub_1"]["connections"]["I1"],[bits[0],bits[2]])
+    def test_tap_part_select_edge(self):
+        # A two-bit branch from the three-bit bus; do not invent its absent bit.
+        p=self.req("project")[1]
+        m=e.module(p,"top");m["ports"]["tap"]["bits"]=m["ports"]["data"]["bits"][:2]
+        m["netnames"]["tap"]["bits"]=m["ports"]["tap"]["bits"]
+        status,r=self.req("project",dict(revision=0,project=p));self.assertEqual(status,200,r)
+        edge=[["p","data","data"],["p","tap","tap"]]
+        status,r=self.ops(1,dict(op="add_bus_hub",sources=[{"edge":edge,"selection":"1"},{"edge":EDGE("flag")}],center=[400,300]))
+        self.assertEqual(status,200,r)
+        m=e.module(self.req("project")[1],"top")
+        self.assertEqual(m["cells"]["u_bus_hub_1"]["connections"]["I1"],[m["ports"]["data"]["bits"][1]])
+    def test_compact_layout_preserves_graph_and_output_anchor(self):
+        status,r=self.ops(0,self.hub());self.assertEqual(status,200,r)
+        p=self.req("project")[1];m=e.module(p,"top");c=m["cells"]["u_bus_hub_1"]
+        self.assertEqual(e.layout_cell_size(p,"top","u_bus_hub_1",c),(56,52))
+        self.assertEqual([e.layout_pin_y(p,c,pin,52,"top","u_bus_hub_1") for pin in ("I1","I2","I3","Y")],[10,26,42,26])
+        x,y=p["positions"]["top"]["u_bus_hub_1"]
+        self.assertEqual(p["open_wires"]["top"]["stub_bus_hub_1"]["path"],[[x+56,y+26],[x+92,y+26]])
+        self.assertEqual(c["connections"]["I2"],m["ports"]["data"]["bits"])
     def test_rejects_wrong_or_overlapping_nets_without_write(self):
         before=self.req("project")[1]
         for op in (self.hub(EDGE("data"),EDGE("data")),

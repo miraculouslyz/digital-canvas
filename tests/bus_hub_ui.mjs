@@ -6,8 +6,9 @@ const button={classList:{add:k=>down.add(k),remove:k=>down.delete(k)},setAttribu
 const ctx={editable:true,module:"top",revision:2};
 globalThis.document={body:{}};
 globalThis.MutationObserver=class {observe(){}};
+let choice=null;
 const ui=mountBusHub({button,canvas,state:()=>ctx,point:()=>[60,80],pick:e=>e.net,
-  setMode:k=>assert.equal(k,"pointer"), status:m=>notes.push(m), refresh(){},
+  chooseBits:async()=>choice, setMode:k=>assert.equal(k,"pointer"), status:m=>notes.push(m), refresh(){},
   ops:async x=>{writes.push(x);return true;}});
 const click=(net,target=canvas)=>call.get("click")({button:0,net,target,preventDefault(){},stopImmediatePropagation(){}});
 const wire=(name,w,binding)=>({netMeta:{name,id:name},binding,w});
@@ -24,4 +25,15 @@ assert.equal(ui.session,null);assert.equal(flag.get("aria-pressed"),"false");
 assert.match(notes.at(-1),/4 位总线.*TAG/);
 button.onclick();ctx.revision++;
 await click(a);assert.equal(ui.session,null);assert.equal(writes.length,1);
-console.log("PASS hub click order, duplicate selection, pop, placement, revision guard");
+button.onclick();
+const c={netMeta:{id:"10.11.12.13",name:"bus"},binding:{edge:[["p","bus","bus"],["p","sink","sink"]]},w:4,conductors:["10","11","12","13"],range:[0,3],label:"bus"};
+choice="0";await click(c);choice="3";await click(c);
+assert.equal(ui.session.mapping,"[1]=bus[0]，[0]=bus[3]");
+choice="0:1";await click(c);assert.equal(ui.session.inputs.length,2);
+ui.remove(0);assert.equal(ui.session.mapping,"[0]=bus[3]");
+choice="0:1";await click(c);assert.equal(ui.session.mapping,"[2]=bus[3]，[1:0]=bus[0:1]");
+ui.arm();await click(null);
+assert.deepEqual(writes.at(-1)[0].sources,[{...c.binding,label:"bus",selection:"3"},{...c.binding,label:"bus",selection:"0:1"}]);
+button.onclick();choice=undefined;await click(c);assert.equal(ui.session.inputs.length,0);
+choice=null;await click(c);ui.reset();assert.equal(ui.session.inputs.length,0);ui.cancel();
+console.log("PASS hub click order, duplicate selection, individual remove, sparse bus taps, clear, revision guard");

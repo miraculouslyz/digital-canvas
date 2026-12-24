@@ -1,6 +1,7 @@
 import { openCellReplacement } from "/ui/cell-replacement.js";
 import { sv, icon } from "/ui/icons.js";
 import { DEFAULT_WIDTH, terminalGeometry } from "/ui/symbols.js";
+import {fitTextAnnotation,layoutTextAnnotation} from "/ui/text-annotation.js";
 
 // Host callbacks are injected; mutable editor values are read at event time.
 export function mountInspectorPanel({
@@ -15,7 +16,11 @@ export function mountInspectorPanel({
 }) {
   // Right Inspector
   function figureInspector(place, key) {
-    const f = editorState.s.figures[key], update = patch => ops([{ op: "annotation", id: key, value: { ...f, ...patch } }]);
+    const f = editorState.s.figures[key], update = patch => {
+      const next={...f,...patch};
+      const empty=Object.hasOwn(patch,"text")&&!next.text.trim();
+      return ops([{op:"annotation",id:key,value:empty?null:next.kind==="text"?fitTextAnnotation(next):next}]);
+    };
     place.append(txtHtml("h3", FIGURE_NAMES[f.kind] + " · 标注"));
     if(!liveKdbMode) place.append(btn("顺时针旋转 90°",()=>{
       const w=f.width,h=f.height,nw=f.kind==="line"?-h:h,nh=w;
@@ -25,6 +30,8 @@ export function mountInspectorPanel({
       const label = txtHtml("label", "文本内容（可双击画布原地编辑）"), inp = document.createElement("textarea");
       inp.rows = 4; inp.maxLength = 1000; inp.value = f.text; inp.placeholder = "输入说明文字"; inp.id = "figureText";
       inp.onchange = () => update({ text: inp.value }); label.append(inp); place.append(label);
+      if(layoutTextAnnotation(f).overflow)place.append(txtHtml("small","现有文字超出框内可用高度，点击适应文字可完整显示。"));
+      place.append(btn("适应文字",()=>update({})));
       field(place, "字号（画布单位）", "number", textAnnotationSize(f), n => {
         // Leave the layout alone when possible; always show at least one full glyph.
         const vertical=(f.rotation||0)%180!==0;

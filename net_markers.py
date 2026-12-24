@@ -97,7 +97,7 @@ def drawn_widths(e,p,m,mod):
     _,drawn,_=render(e,p,m,mod,edges,[None]*len(edges),"")
     return {(tuple(a),tuple(b)):w for a,b,w in drawn}
 
-def wire_bits(e,p,m,mod,edge,drawn=None):
+def wire_bits(e,p,m,mod,edge,drawn=None,*,allow_partial=False):
     """Get the exact ordered conductor vector of a rendered complete wire."""
     e.route_key(edge)
     pair=tuple(tuple(ep) for ep in edge)
@@ -112,6 +112,12 @@ def wire_bits(e,p,m,mod,edge,drawn=None):
             return m["cells"].get(n,{}).get("connections",{}).get(pin,[])
         return []
     a,b=(vector(ep) for ep in pair)
+    if allow_partial:
+        # A hub may tap a real bit-selected branch, in source endpoint order.
+        # Intersection is validated against the actual drawn electrical edge.
+        shared=set(a)&set(b)
+        a=list(dict.fromkeys(x for x in a if x in shared))
+        b=a
     if not 1<=width<=4096 or len(a)!=width or a!=b or not all(type(v) is int for v in a) or len(set(a))!=width:
         raise ValueError("只能绑定到本层完整、位序一致的普通线网")
     return list(a)
@@ -272,7 +278,7 @@ def render(e,p,m,mod,edges,sigs,focus):
         me=("p",k,k)
         for ep,drv in valid:
             a,b=(ep,me) if drv else (me,ep)
-            extras.append((a,b,len(bs)));metadata.append(dict(id=sig,name=marker_label(r),ports=[ep[1]] if ep[0]=="p" else [],constant=not sig,whole=True))
+            extras.append((a,b,len(bs)));metadata.append(dict(id=sig,name=marker_label(r),ports=[ep[1]] if ep[0]=="p" else [],constant=not sig,whole=True,hub_order=".".join(map(str,bs)) if sig else None))
             if not drv:masksink.add(ep)
 
     kept=[(ed,si) for ed,si in zip(edges,sigs) if ed[1] not in masksink]

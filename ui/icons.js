@@ -14,6 +14,8 @@ export const ICONS = {
   split: "M3 4h18v16H3zM12 4v16",
   link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
   plus: "M5 12h14M12 5v14",
+  edit: "M4 20l5-1L20 8l-4-4L5 15l-1 5M14 6l4 4",
+  bookmark: "M6 3h12v18l-6-5-6 5z",
   minus: "M5 12h14",
   folder: "M3 17V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v1M3 19l2-8h17l-2 8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z",
   upload: "M12 16V3m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4",

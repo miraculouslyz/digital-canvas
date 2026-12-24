@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Digital Canvas 0.5.4 · Logic Workbench</title>
-  <link rel="stylesheet" href="/ui/port-manager.css?v=0.5.4">
-  <link rel="stylesheet" href="/style.css?v=0.5.4">
+  <title>Digital Canvas 0.5.5 · Logic Workbench</title>
+  <link rel="stylesheet" href="/ui/port-manager.css?v=0.5.5">
+  <link rel="stylesheet" href="/style.css?v=0.5.5">
   <link rel="stylesheet" href="/ui/project-slots.css?v=1">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="/ui/desktop-exit.css">
@@ -36,7 +36,7 @@
   <div class="win-brand">
     <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
     <strong>Digital Canvas</strong>
-    <span class="ver-pill">0.5.4</span>
+    <span class="ver-pill">0.5.5</span>
   </div>
   <div role="tablist" aria-label="Digital Canvas 工作区">
     <button id="editorWorkspaceTab" role="tab" aria-selected="true" aria-controls="editorWorkspace">编辑工程</button>
@@ -57,7 +57,7 @@
     <button class="icon-only panel-toggle" id="openPalette" data-icon="leftPanel" aria-label="打开左侧面板" title="打开左侧面板" aria-controls="palette"></button>
     <div class="brand live-only-brand">
       <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
-      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.5.4</small></div>
+      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.5.5</small></div>
     </div>
     <button id="upScope" type="button" class="icon-only" data-icon="arrowUp" title="返回上一级模块 (Ctrl+E / Backspace)" aria-label="返回上一级模块" disabled></button>
     <div class="view-heading">
@@ -123,9 +123,15 @@
           <div class="pane-header">
             <h2 data-icon="tree">工程层级</h2>
             <div class="pane-header-actions">
-              <button id="renameModuleDef" type="button" hidden title="重命名当前层的模块定义，保留所有实例名">改模块名</button>
-              <button id="scopeBookmarks" type="button" hidden aria-haspopup="dialog" title="记录或恢复当前实例的视角">视角书签</button>
+              <button id="renameModuleDef" type="button" class="icon-only" data-icon="edit" aria-label="改模块名" hidden title="重命名当前层的模块定义，保留所有实例名"></button>
+              <button id="scopeBookmarks" type="button" class="icon-only" data-icon="bookmark" aria-label="视角书签" hidden aria-haspopup="dialog" title="记录或恢复当前实例的视角"></button>
             </div>
+          </div>
+          <div class="hierarchy-toolbar" id="hierarchyTools" aria-label="模块层级管理">
+            <button id="addModule" type="button" class="icon-only" data-icon="plus" aria-label="新建模块" title="新建独立模块定义"></button>
+            <button id="deleteModuleDef" type="button" class="icon-only" data-icon="trash" aria-label="删除模块" title="删除当前模块定义（仍被引用的模块不可删除）" disabled></button>
+            <button id="setModuleTop" type="button" title="Set as Top：将当前模块设为工程顶层" disabled>Set as Top</button>
+            <button id="refreshHierarchy" type="button" class="icon-only" data-icon="reset" aria-label="刷新层级" title="按当前工程顶层重新排列层级"></button>
           </div>
           <div class="pane-search" data-icon="search">
             <input type="search" id="hierarchyFilter" placeholder="筛选实例或模块…" autocomplete="off" aria-label="筛选工程层级">
@@ -189,7 +195,7 @@
           <div class="modules library-submodules" data-side-section="modules" data-side-name="子模块定义">
             <div class="sub-head">
               <label for="types">子模块定义</label>
-              <button id="addModule" type="button" class="text-btn" data-icon="plus" aria-label="新建模块" title="新建模块">新建</button>
+
             </div>
             <select id="types" aria-label="子模块"></select>
             <div class="palette-buttons">
@@ -251,7 +257,7 @@
           <div class="dock-group editor-only">
             <button id="addPortToolbar" type="button" data-icon="port" title="添加模块端口 (P)"><span>端口</span></button>
             <button id="placeTag" type="button" data-icon="tag" aria-pressed="false" title="放置 TAG：先点位置，再点线网"><span>TAG</span></button>
-            <button id="placeBusHub" type="button" data-icon="busHub" aria-pressed="false" title="按从高位到低位的顺序选择独立线网，打包为总线"><span>集线器</span></button>
+            <button id="placeBusHub" type="button" data-icon="busHub" aria-pressed="false" title="按高位到低位选择独立线网或总线位段，打包为总线；可移除已选输入"><span>集线器</span></button>
             <button id="arrangeObjects" type="button" data-icon="align" title="对齐或等距分布所选对象" disabled><span>对齐</span></button>
           </div>
           <i class="dock-sep editor-only"></i>
@@ -549,8 +555,8 @@
 <label for="libFiles">Liberty 标准单元库（可选，可分批添加）</label>
 <input id="libFiles" type="file" accept=".lib" multiple aria-describedby="importPickHelp">
 <div class="import-picks" id="libPicks" hidden><div class="import-pick-bar"><span id="libCount" aria-live="polite"></span><button type="button" id="clearLib">清空 Liberty</button></div><ul id="libList"></ul></div>
-<label>RTL 导入方式<select id="rtlImportMode"><option value="merge" selected>合并到当前工程（保留已有模块）</option><option value="replace">替换整个工程（保留一次导入前备份）</option></select></label>
-<label>顶层名（留空自动识别，新导入的模块作为顶层）<input id="topName" placeholder="例如 example_top"></label>
+<label>RTL 导入方式<select id="rtlImportMode"><option value="merge" selected>安全合并（独立子模块保持原顶层）</option><option value="merge-keep">合并为子模块定义（始终保持原顶层）</option><option value="merge-promote">合并并设为新顶层（保留原定义）</option><option value="replace">替换整个工程（保留一次导入前备份）</option></select></label>
+<label>导入模块名（留空自动识别；不一定改变工程顶层）<input id="topName" placeholder="例如 example_top"></label>
 <label>或打开 Canvas 工程 / Yosys JSON（替换当前工程）</label>
 <div><button id="openNativeProject" type="button" data-icon="folder" hidden>打开工程文件（可保存回原文件）</button>
 <p id="nativeProjectPicked" class="import-pick-help" aria-live="polite"></p></div>
@@ -790,7 +796,7 @@
 </form></dialog>
 
 <dialog id="shortcutDialog" class="shortcut-dialog" aria-labelledby="shortcutTitle">
-  <h2 id="shortcutTitle">键盘快捷键 · 0.5.4</h2>
+  <h2 id="shortcutTitle">键盘快捷键 · 0.5.5</h2>
   <p>点击「修改」并按下新组合。设置保存在当前浏览器，不会写进工程。Esc 固定用于取消，不能改绑；按住 <kbd>Space</kbd> 或鼠标中键可随时拖动画布平移。</p>
   <p id="shortcutNotice" role="status" aria-live="polite"></p>
   <ul id="shortcutList" aria-label="当前绑定与默认键"></ul>
@@ -801,5 +807,5 @@
 </dialog>
 </div>
 <div id="verdiWorkspace" role="tabpanel" aria-labelledby="verdiWorkspaceTab" hidden></div>
-<script type="module" src="/app.js?v=0.5.4"></script>
+<script type="module" src="/app.js?v=0.5.5"></script>
 </body></html>

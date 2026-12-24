@@ -97,6 +97,69 @@ class Merge(unittest.TestCase):
         status,r=self.req("project",dict(revision=2,project=data));self.assertEqual(status,200,r)
         self.assertEqual(self.req("hierarchy?instance=u_B&instance=u_A")[1]["module"],"A")
         for k in e._MODULE_TABLES:self.assertEqual(self.req("project")[1].get(k,{}).get("A") or {},self.initial.get(k,{}).get("A") or {})
+    def test_user_new_definition_then_import_keeps_existing_hierarchy(self):
+        # Reproduce: an existing top has a hand-drawn child. Create independent
+        # B via 元件 → 子模块定义 → 新建, then use the ordinary RTL importer.
+        status,r=self.imp(["module C(input a,b,output y); A u_A(a,b,y);endmodule"],top="C")
+        self.assertEqual(status,200,r)
+        before=self.req("project")[1]
+        status,r=self.req("ops",dict(revision=1,module="C",ops=[dict(op="module",name="B")]))
+        self.assertEqual(status,200,r)
+        status,r=self.imp(["module B(input i,output o);assign o=~i;endmodule"],rev=2,top="")
+        self.assertEqual(status,200,r)
+        self.assertEqual((r["top"],r["imported_top"],r["top_changed"]),("C","B",False))
+        after=self.req("project")[1]
+        for n in ("A","C"):
+            self.assertEqual(after["design"]["modules"][n],before["design"]["modules"][n])
+            for k in e._MODULE_TABLES:
+                self.assertEqual(after.get(k,{}).get(n),before.get(k,{}).get(n),k)
+        self.assertEqual(self.req("hierarchy?instance=u_A")[1]["module"],"A")
+        self.assertIn("B",self.req("meta")[1]["detached_modules"])
+        self.assertTrue(self.req("view?module=B")[1]["cells"])
+        self.assertEqual(self.req("undo",{"revision":3})[0],200)
+        self.assertEqual(self.req("meta")[1]["top"],"C")
+        self.assertEqual(self.req("redo",{"revision":4})[0],200)
+        self.assertEqual(self.req("meta")[1]["top"],"C")
+        # Explicitly instantiating B should then remove it from detached definitions.
+        status,r=self.req("ops",dict(revision=5,module="C",ops=[dict(op="cell",name="u_B",type="B",center=[100,100])]))
+        self.assertEqual(status,200,r)
+        self.assertNotIn("B",self.req("meta")[1]["detached_modules"])
+        self.assertEqual(self.req("hierarchy?instance=u_B")[1]["module"],"B")
+    def test_explicit_keep_and_promote(self):
+        status,r=self.req("import-merge",dict(revision=0,sources=[B],top="B",root_policy="keep"))
+        self.assertEqual(status,200,r);self.assertEqual(r["top"],"A")
+        self.assertEqual(self.req("meta")[1]["detached_modules"],["B"])
+        status,r=self.req("import-merge",dict(revision=1,sources=["module C(input i,output o);assign o=~i;endmodule"],top="C",root_policy="promote"))
+        self.assertEqual(status,200,r);self.assertEqual(r["top"],"C")
+        self.assertIn("A",self.req("meta")[1]["detached_modules"])
+    def test_existing_instantiated_shell_is_filled_without_re_rooting(self):
+        status,r=self.req("ops",dict(revision=0,module="A",ops=[dict(op="create_shell",name="B",instance="u_B",center=[200,200],ports=[dict(name="i",direction="input"),dict(name="o",direction="output")])]))
+        self.assertEqual(status,200,r)
+        status,r=self.imp(["module B(input i,output o);assign o=~i;endmodule"],rev=1,top="B")
+        self.assertEqual(status,200,r);self.assertEqual(r["top"],"A")
+        self.assertEqual(self.req("hierarchy?instance=u_B")[1]["module"],"B")
+    def test_hierarchy_manager_set_top_delete_refresh_undo(self):
+        status,r=self.imp([B]);self.assertEqual(status,200,r)
+        # Cannot delete referenced definitions or the top, and failed actions
+        # leave revision, graph and all metadata untouched.
+        before=self.req("project")[1]
+        for target in ("A","B"):
+            status,r=self.req("ops",dict(revision=1,module="B",ops=[dict(op="delete_module",target=target)]))
+            self.assertEqual(status,400,r)
+            self.assertEqual(self.req("project")[1],before)
+        status,r=self.req("ops",dict(revision=1,module="B",ops=[dict(op="module",name="Unused")]))
+        self.assertEqual(status,200,r);self.assertIn("Unused",self.req("meta")[1]["detached_modules"])
+        status,r=self.req("ops",dict(revision=2,module="B",ops=[dict(op="set_top",target="A")]))
+        self.assertEqual(status,200,r)
+        self.assertEqual(self.req("hierarchy")[1]["module"],"A")
+        self.assertEqual(self.req("meta")[1]["detached_modules"],["B","Unused"])
+        status,r=self.req("ops",dict(revision=3,module="A",ops=[dict(op="delete_module",target="Unused")]))
+        self.assertEqual(status,200,r);self.assertNotIn("Unused",self.req("meta")[1]["modules"])
+        self.assertEqual(self.req("undo",{"revision":4})[0],200)
+        self.assertIn("Unused",self.req("meta")[1]["modules"])
+        self.assertEqual(self.req("undo",{"revision":5})[0],200)
+        self.assertEqual(self.req("hierarchy?instance=u_A")[1]["module"],"A")
+        self.assertEqual(self.req("meta")[1]["top"],"B")
     def test_explicit_replace_undo(self):
         status,r=self.imp(["module B(input a,output y);assign y=~a;endmodule"],route="import")
         self.assertEqual(status,200,r);self.assertTrue(r["can_undo"])

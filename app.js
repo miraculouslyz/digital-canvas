@@ -7,7 +7,7 @@ import { mountBusHub } from "/ui/bus-hub.js";
 import { mountTagPlacement } from "/ui/tag-placement.js";
 import { mountExportDrawer } from "/ui/export-drawer.js";
 import { mountLiveKdb } from "/ui/live-kdb.js";
-import {createPortManager} from '/ui/port-manager.js?v=0.5.4';
+import {createPortManager} from '/ui/port-manager.js?v=0.5.5';
 let portManager=null;
 import {appendWirePoint, rebaseBranch, cutBranch} from "/ui/manual-wire-drawing.js";
 import { createPictureWires } from "/ui/picture-wires.js";
@@ -39,7 +39,7 @@ import {
   MODULE_PORT_WIDTH, MODULE_PORT_LABEL_GAP, MODULE_PORT_BODY_GAP,
   shortText, strokeNumber, labelWidth, signalLabel, modulePortLabel,
   fitModuleLabel, pinRows, cellPins, inferredOperator, gateIcon,
-  terminalGeometry, buildLogicSymbol, buildInferredSymbol, buildModuleBox
+  terminalGeometry, buildLogicSymbol, buildInferredSymbol, buildModuleBox, buildBusHub, busHubDimensions
 } from "/ui/symbols.js";
 
 const $ = id => document.getElementById(id);
@@ -1045,6 +1045,25 @@ function pickTagWire(e) {
   if (!r?.netMeta?.id || !r.netMeta.whole || r.blocked || hits.some(other=>other.netMeta?.id!==r.netMeta.id)) return null;
   return {...r,binding:{edge:[r.a,r.b]}};
 }
+function pickHubWire(e) {
+  const full=pickTagWire(e);
+  const hits=wireHitKeys(e).map(k=>renderedEdges.get(k)).filter(r=>r&&!r.pathEl.dataset.pictureHidden);
+  const r=full||hits[0];
+  if(!r?.netMeta?.id||r.blocked||hits.some(x=>x.netMeta?.id!==r.netMeta.id))return null;
+  if(full?.binding?.stub){
+    const info=openWireEndpoint(full.binding.stub),bits=info?.anchor?.bits;
+    if(!Array.isArray(bits)||bits.length!==r.w)return null;
+    // A named source port has a verified declaration range; otherwise use
+    // local positions of the exact wire vector, not a guessed alias width.
+    const source=info.anchor;
+    const pinfo=s.ports.find(p=>!p.marker&&p.name===r.netMeta.name&&p.width===r.w&&source.net===p.name);
+    return {...r,conductors:bits.map(String),label:pinfo?.name,range:pinfo?.range||[r.w-1,0]};
+  }
+  const ordered=r.netMeta.hub_order||r.netMeta.id;
+  const conductors=ordered.split(".");
+  if(conductors.length!==r.w||conductors.some(x=>!/^\d+$/.test(x)))return null;
+  return {...r,binding:{edge:[r.a,r.b]},conductors,label:r.netMeta.hub_label,range:r.netMeta.hub_range||[r.w-1,0]};
+}
 function ambiguousWireHit(keys, candidate, xy, distance, tie) {
   const selected=junctionTargets.get(candidate);
   return selected && keys.some(key=>{
@@ -1196,8 +1215,13 @@ function openWireEndpoint(id) {
   if (!stub) return null;
   const key=JSON.stringify(stub.endpoint), first=stub.path[0];
   const anchor=drawableWirePins.get(key) ?? (drawableWireTaps.has(key) ? tapPoint(key,{x:first[0],y:first[1]}) : null);
-  let fixed=[anchor?.anchor??first];
-  for(const q of stub.path.slice(1))fixed=appendWirePoint(fixed,q,anchor?.side);
+  let fixed=[anchor?.anchor??first],tail=stub.path.slice(1);
+  const [kind,name,pin]=Array.isArray(stub.endpoint)?stub.endpoint:[];
+  const hub=kind==="c"&&pin==="Y"?s.cells.find(c=>c.name===name&&c.bus_hub&&!c.geometry):null;
+  if(hub&&anchor&&/^stub_bus_hub_\d+$/.test(id)&&stub.path.length===2&&first[0]===hub.xy[0]+170&&first[1]===hub.xy[1]+47&&tail[0][0]===first[0]+60&&tail[0][1]===first[1]){
+    tail=[[fixed[0][0]+36,fixed[0][1]]];
+  }
+  for(const q of tail)fixed=appendWirePoint(fixed,q,anchor?.side);
   return {key:anchor?.key??key,anchor,stubId:id,fixed};
 }
 function useOpenWire(e,id) {
@@ -1365,7 +1389,11 @@ function paintEdgeStyle(key, rec, inks) {
 function paintCellSelection(rec, on) {
   const { c, bodyEl, instLabelEl, regCapEl } = rec;
   if (bodyEl) {
-    if (bodyEl.dataset.role === "module-outline") {
+    if(bodyEl.dataset.role==="bus-hub-body"){
+      bodyEl.setAttribute("stroke",on?paint("accent"):paint("outline"));
+      bodyEl.setAttribute("stroke-width",strokeNumber(cellStroke(c)*(on?1.35:1)));
+      bodyEl.querySelector("[data-role=bus-hub-width]")?.setAttribute("fill",on?paint("accent"):paint("outline"));
+    } else if (bodyEl.dataset.role === "module-outline") {
       bodyEl.setAttribute("fill", on ? paint("cellSelected") : paint("cell"));
       bodyEl.setAttribute("stroke", on ? paint("accent") : paint(c.child ? "moduleEdge" : "libraryEdge"));
       bodyEl.setAttribute("stroke-width", strokeNumber(cellStroke(c) * (on ? 1.35 : 1)));
@@ -1494,6 +1522,7 @@ function rebuildOverlay() {
   // Figure resize handles
   if (selectedFigure && s.figures[selectedFigure] && mode === "pointer" && !figureTool && (!liveKdbMode || canArrangeOffline())) {
     const f = s.figures[selectedFigure];
+    if(f.kind==="text"&&f.showFrame===false)ov.append(sv("rect",{x:f.x,y:f.y,width:f.width,height:f.height,fill:"none",stroke:paint("accent"),"stroke-width":1,"stroke-dasharray":"3 3","vector-effect":"non-scaling-stroke","pointer-events":"none","data-editor-only":"yes","data-text-selection-frame":"yes"}));
     const handle = visualHandle(f.x + f.width, f.y + f.height, "调整标注尺寸");
     handle.dataset.resizeFigure = selectedFigure;
     handle.addEventListener("pointerdown", e => {
@@ -1687,7 +1716,7 @@ function sketch(options) {
     rows.op = inferredOperator(c, s.types);
     rowsByCell.set(c, rows);
     const h = Math.max(70, 48 + Math.max(left.length, right.length) * 20);
-    c.normalDim = [DEFAULT_WIDTH, h];
+    c.normalDim = c.bus_hub?busHubDimensions(left.length):[DEFAULT_WIDTH, h];
     const stockDimensions = Object.hasOwn(COMPARATOR_GLYPHS, kind) ? [136, 88]
       : rows.ice ? [112, DFF_VARIANTS[kind]?.pins.length === 4 ? 164 : kind === "DFFR" ? 136 : 144]
       : c.normalDim;
@@ -2063,7 +2092,8 @@ function sketch(options) {
     if (symbol) for (const ink of symbol.querySelectorAll("[stroke]")) ink.setAttribute("vector-effect", "non-scaling-stroke");
     const captions = symbol ? [...symbol.querySelectorAll("text")] : [];
     for (const node of captions) node.remove();
-    if (symbol) { scaled.append(symbol); g.append(scaled); }
+    if (c.bus_hub) g.append(buildBusHub({...c,dim:c.bodyDim},on,rows,symCtx));
+    else if (symbol) { scaled.append(symbol); g.append(scaled); }
     else g.append(buildModuleBox({...c,dim:c.bodyDim}, on, symCtx));
     for (const caption of captions) {
       const atX = Number(caption.getAttribute("x")), atY = Number(caption.getAttribute("y")), size = Number(caption.getAttribute("font-size")) || 13;
@@ -2073,7 +2103,8 @@ function sketch(options) {
       caption.setAttribute("data-role", "symbol-caption"); caption.setAttribute("pointer-events", "none");
       g.append(caption);
     }
-    if (symbol) {
+    if (c.bus_hub) { /* no title bar: instance name remains in inspector and tooltip */ }
+    else if (symbol) {
       const budget = Math.max(2, Math.min(21, Math.floor((w - 4) / 7.3)));
       const labelY = y + Math.min(17, Math.max(10, 17 * h / nh));
       g.append(txt(x + w / 2, labelY, shortText(c.scopeCaption || c.name, budget), { "text-anchor": "middle", fill: on ? paint("accent") : paint("instance"), "font-size": 12, "data-role": "instance-label", "pointer-events": liveKdbMode ? "none" : "all" }));
@@ -2108,7 +2139,7 @@ function sketch(options) {
       body.append(...Array.from(g.childNodes));g.append(body);
     }
     const native = c.rtl_symbol?.native ? c.rtl_symbol : null;
-    (g.querySelector("[data-role=symbol-body],[data-role=module-outline]") || g).append(sv("title", {}, (native ? native.label + " | Verdi NPI RTL\n" : op ? op.name + " | inferred RTL\n" : "") + (liveKdbMode ? (c.display_name || c.name) : c.name) + " : " + (liveKdbMode ? (c.verdi_definition || c.verdi_cell_class || c.type) : c.type) + (canvasChildTarget(c) ? "（双击进入）" : "")));
+    (g.querySelector("[data-role=symbol-body],[data-role=module-outline],[data-role=bus-hub-body]") || g).append(sv("title", {}, (native ? native.label + " | Verdi NPI RTL\n" : op ? op.name + " | inferred RTL\n" : "") + (liveKdbMode ? (c.display_name || c.name) : c.name) + " : " + (liveKdbMode ? (c.verdi_definition || c.verdi_cell_class || c.type) : c.type) + (canvasChildTarget(c) ? "（双击进入）" : "")));
     g.style.cursor = !liveKdbMode ? "grab" : "pointer";
     g.addEventListener("pointerdown", e => {
       if(e.button===0 && mode==="wire" && !liveKdbMode && !busy && !spacePan && !e.target.closest("[data-wire-pin-key],[data-pin-lead]")){
@@ -2132,7 +2163,7 @@ function sketch(options) {
     });
     renderedCells.set(c.name, {
       groupEl: g, c, rows, domX:x, domY:y,
-      bodyEl: g.querySelector("[data-role=symbol-body], [data-role=module-outline]"),
+      bodyEl: g.querySelector("[data-role=symbol-body], [data-role=module-outline], [data-role=bus-hub-body]"),
       instLabelEl: g.querySelector("[data-role=instance-label]"),
       regCapEl: g.querySelector("[data-role=register-caption]")
     });
@@ -2220,19 +2251,24 @@ function refreshFigureLayer() {
   if (draftFigure) renderFigure("",draftFigure,svgLayers.figures);
 }
 
+import {TEXT_FONT,TEXT_PAD_X,TEXT_PAD_Y,textAnnotationSize,textFrame,layoutTextAnnotation,fitTextAnnotation} from "/ui/text-annotation.js";
+
 // Inline Double-Click Text Annotation Editor
 function openInlineTextEditor(key, pendingFigure = null) {
   const f = pendingFigure ?? s?.figures?.[key];
   if (!f || f.kind !== "text" || (liveKdbMode && !canArrangeOffline())) return;
   const scopeAtOpen = mod, sessionAtOpen = liveKdbMode ? liveKdb.liveContext : null;
   const editor = $("inlineTextEditor");
-  const tl = worldToViewportPx(f.x, f.y);
-  const br = worldToViewportPx(f.x + f.width, f.y + f.height);
-  editor.style.left = Math.max(4, tl.x) + "px";
-  editor.style.top = Math.max(4, tl.y) + "px";
-  editor.style.width = Math.max(140, br.x - tl.x) + "px";
-  editor.style.height = Math.max(54, br.y - tl.y) + "px";
-  editor.style.fontSize = Math.max(6, textAnnotationSize(f) * Math.abs(canvas.getScreenCTM()?.a || 1)) + "px";
+  // Match the actual local text rectangle, including padding and rotation.
+  const fit=fitTextAnnotation(f),frame=textFrame(fit);
+  const tl=worldToViewportPx(frame.x,frame.y),br=worldToViewportPx(frame.x+frame.width,frame.y+frame.height);
+  const zoom=Math.max(.01,Math.abs(canvas.getScreenCTM()?.a||1)),layout=layoutTextAnnotation(fit);
+  editor.style.left=tl.x+"px";editor.style.top=tl.y+"px";
+  editor.style.width=(br.x-tl.x)+"px";editor.style.height=(br.y-tl.y)+"px";
+  editor.style.fontFamily=TEXT_FONT;editor.style.fontSize=layout.size*zoom+"px";
+  editor.style.lineHeight=layout.lineHeight*zoom+"px";
+  editor.style.padding=(TEXT_PAD_Y*zoom)+"px "+(TEXT_PAD_X*zoom)+"px";
+  editor.style.transform=frame.rotation?"rotate("+frame.rotation+"deg)":"none";
   editor.maxLength = 1000;
   editor.value = f.text || "";
   editor.hidden = false;
@@ -2240,7 +2276,7 @@ function openInlineTextEditor(key, pendingFigure = null) {
   editor.select();
   const commit = async save => {
     editor.onblur = null;
-    editor.onkeydown = null;
+    editor.onkeydown = null;editor.oninput=null;
     editor.hidden = true;
     if (!save || scopeAtOpen !== mod || (liveKdbMode && sessionAtOpen !== liveKdb.liveContext)) return;
     const text=editor.value, existing=s?.figures?.[key];
@@ -2248,14 +2284,15 @@ function openInlineTextEditor(key, pendingFigure = null) {
       // A new text annotation is only a textarea until nonblank text is committed.
       if (!text.trim() || existing) return;
       if (!canArrangeOffline()) selectedFigure=key;
-      await ops([{op:"annotation",id:key,value:{...f,text}}]);
+      await ops([{op:"annotation",id:key,value:fitTextAnnotation({...f,text})}]);
     } else if (existing && text !== f.text) {
       // An explicit save that clears existing text removes its box as one undo step.
       if(!text.trim())selectedFigure="";
-      await ops([{op:"annotation",id:key,value:text.trim()?{...existing,text}:null}]);
+      await ops([{op:"annotation",id:key,value:text.trim()?fitTextAnnotation({...existing,text}):null}]);
     }
   };
   editor.onblur = () => commit(true);
+  editor.oninput=()=>{const next=textFrame(fitTextAnnotation({...f,text:editor.value}));editor.style.height=next.height*zoom+"px";editor.style.width=next.width*zoom+"px";const at=worldToViewportPx(next.x,next.y);editor.style.left=at.x+"px";editor.style.top=at.y+"px";};
   editor.onkeydown = e => {
     if (e.key === "Escape") { e.preventDefault(); commit(false); }
     else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(true); }
@@ -2278,7 +2315,6 @@ function visualHandle(x, y, label) {
   h.append(sv("title", {}, label)); return h;
 }
 // Figures saved before typography settings used a visible frame and 12.5-unit type.
-const textAnnotationSize = f => Number.isFinite(f.fontSize) ? clamp(f.fontSize, 6, 144) : 12.5;
 function renderFigure(key, f, parent = svgLayers.figures || canvas) {
   const g = sv("g", { "data-figure": key });
   const active = key && key === selectedFigure;
@@ -2301,19 +2337,21 @@ function renderFigure(key, f, parent = svgLayers.figures || canvas) {
     // Remove that transparent hit area from exports, including selected text.
     const hitOnly = f.kind === "text" && f.showFrame === false;
     g.append(sv("rect", { x, y, width: w, height: h, rx: 3, ...attrs, ...(hitOnly ? {stroke:"none","data-editor-only":"yes"} : {}), fill: monochrome ? "none" : "transparent", "pointer-events": "all" }));
-    if (f.kind === "text" && w > 10 && h > 10) {
-      const r=f.rotation||0, tw=r%180?h:w, th=r%180?w:h;
-      const win = sv("svg", { x:x+(w-tw)/2+5,y:y+(h-th)/2+4,width:tw-10,height:th-8, ...(r?{transform:`rotate(${r} ${x+w/2} ${y+h/2})`}:{}),overflow: "hidden", "pointer-events": "none" });
-      const fontSize=textAnnotationSize(f), scale=fontSize/12.5, lineHeight=17*scale;
-      const lines = (f.text || "").split("\n").flatMap(line => {
-        const rows = []; let row = "", used = 0;
-        for (const ch of line) { const sz = (ch.codePointAt(0) > 255 ? 13 : 8) * scale; if (used + sz > tw - 10 && row) { rows.push(row); row = ""; used = 0; } row += ch; used += sz; }
-        rows.push(row); return rows;
-      });
-      lines.slice(0, Math.ceil(th / lineHeight)).forEach((line, i) => win.append(txt(0, 13*scale + i*lineHeight, line, {
-        "font-size":fontSize, "xml:space": "preserve", "pointer-events": "none"
-      })));
-      g.append(win);
+    if (f.kind === "text") {
+      const l=layoutTextAnnotation(f);
+      if(l.innerWidth>0&&l.innerHeight>0){
+        // Explicit local-coordinate viewport, rotated around the same world
+        // rectangle as the frame and selection, never around the browser origin.
+        const layer=sv("g",{...(l.rotation?{transform:"rotate("+l.rotation+" "+l.cx+" "+l.cy+")"}:{}),"pointer-events":"none"});
+        const win=sv("svg",{x:l.x+TEXT_PAD_X,y:l.y+TEXT_PAD_Y,width:l.innerWidth,height:l.innerHeight,
+          viewBox:"0 0 "+l.innerWidth+" "+l.innerHeight,overflow:"hidden","pointer-events":"none","data-role":"annotation-text-viewport"});
+        l.lines.slice(0,l.visibleRows).forEach((line,i)=>win.append(txt(0,l.baseline+i*l.lineHeight,line,{
+          "font-family":TEXT_FONT,"font-size":l.size,"xml:space":"preserve","pointer-events":"none",...(f.color&&!monochrome?{fill:f.color}:{})
+        })));
+        layer.append(win);g.append(layer);
+        if(l.overflow)g.append(sv("title",{},"文本框尺寸不足；选中后使用“适应文字”，或调整大小。"));
+      }
+
     }
   }
   if (key) {
@@ -2438,6 +2476,7 @@ function updateVisualDrag(e) {
         : { width: clamp(f.kind === "line" ? signed(f.width + dx) : w, f.kind === "line" ? -10000 : 8, 10000), height: clamp(f.kind === "line" ? signed(f.height + dy) : h, f.kind === "line" ? -10000 : 8, 10000) })
     };
   }
+  if(d.kind==="resizeFigure"&&s.figures[d.key]?.kind==="text")s.figures[d.key]=fitTextAnnotation(s.figures[d.key]);
   if (d.kind === "resize") sketch();
   else { refreshFigureLayer(); rebuildOverlay(); }
 }
@@ -2478,12 +2517,16 @@ function updateSelectionPill() {
   if (hubTool.session) {
     const row = hubTool.session;
     const title=txtHtml("span","集线器 · "+row.width+" 位"); title.className="pill-tag";
-    const hint=txtHtml("span",row.phase==="place" ? "点空白处放置" : row.mapping || "先点最高位的线网，再依次选择");
+    const hint=txtHtml("span",row.phase==="place" ? "点空白处放置" : "按高位→低位选线");
     hint.className="pill-hint"; hint.title=row.mapping;
+    const inputs=document.createElement("div");inputs.className="hub-input-chips";
+    row.inputs.forEach((item,i)=>{
+      const chip=btn(item.mapping+" ×",()=>hubTool.remove(i));chip.title="移除此输入："+item.label;chip.setAttribute("aria-label","移除 "+item.label);chip.className="hub-input-chip";inputs.append(chip);
+    });
     const place=btn(row.phase==="place"?"继续选线":"放置",()=>hubTool.arm(row.phase==="place"?"pick":"place"));
     place.disabled=row.inputs.length<2;
-    const undo=btn("少选一根",hubTool.pop); undo.disabled=!row.inputs.length||row.phase!=="pick";
-    pill.dataset.guide="true"; pill.append(title,hint,undo,place,btn("取消 (Esc)",hubTool.cancel));
+    const reset=btn("清空",hubTool.reset);reset.disabled=!row.inputs.length;
+    pill.dataset.guide="true"; pill.append(title,hint,inputs,reset,place,btn("取消 (Esc)",hubTool.cancel));
     pill.hidden=false;dockDrag.sync();return;
   }
 
@@ -3348,7 +3391,7 @@ const inspectorPanel = mountInspectorPanel({
 const { overviewCells, cellScopeKey, locateScopeCell, displayScopeCellNames, renderScopeCellPanel, inspector } = inspectorPanel;
 
 // Breadcrumbs Navigation & Up Scope Button
-let topName = "", activeInstance = [], navSeq = 0, treeSeq = 0, definitionTrail = [];
+let topName = "", activeInstance = [], navSeq = 0, treeSeq = 0, definitionTrail = [], detachedModules = [];
 const treeCache = new Map(), openBranches = new Set(["[]"]), showCounts = new Map();
 const branchKey = a => JSON.stringify(a);
 
@@ -3474,7 +3517,7 @@ async function doLoad(target, reset = false, path = undefined, visualRevision = 
       if(projectFile?.projectId!==projectIdentity)projectFile=null;
       updateProjectFileCaption();
     }
-    topName = info.top; nativeKdb = info.kdb_direct; rev = info.revision; mod = next;
+    detachedModules=info.detached_modules||[]; topName = info.top; nativeKdb = info.kdb_direct; rev = info.revision; mod = next;
     $("title").textContent = mod;
     document.documentElement.dataset.projectName=topName;
     if(!editorParked())document.title=topName+" · Digital Canvas";
@@ -3527,7 +3570,10 @@ async function doLoad(target, reset = false, path = undefined, visualRevision = 
       $("stdTypes").disabled = !$("stdTypes").value;
       if (!$("stdTypes").value) $("stdTypes").append(new Option("暂无标准单元", ""));
       $("addType").disabled = s.verdi_snapshot || !$("types").value;
-      $("addModule").disabled = s.verdi_snapshot;
+      $("hierarchyTools").hidden=Boolean(s.verdi_snapshot);
+      $("addModule").disabled = Boolean(s.verdi_snapshot);
+      $("deleteModuleDef").disabled = Boolean(s.verdi_snapshot)||mod===topName;
+      $("setModuleTop").disabled = Boolean(s.verdi_snapshot)||mod===topName||Boolean(s.missing_definition);
       $("renameModuleDef").hidden = Boolean(s.verdi_snapshot);
       $("renameModuleDef").disabled = largeEditorOverview();
       $("newStd").disabled = s.verdi_snapshot;
@@ -4154,7 +4200,7 @@ $("layout").onclick = async () => {
     status(reset ? "已布局并重新自动走线 · rev " + rev : count ? "已布局 · 手动走线保留 · rev " + rev : "已布局 · rev " + rev, false, { tone: "success", actionLabel: "撤销", onAction: undoCanvas });
   }
 };
-import {mountShellUI} from "/ui/editable-shell.js?v=0.5.4";
+import {mountShellUI} from "/ui/editable-shell.js?v=0.5.5";
 import {editModuleInterface} from "/ui/module-interface.js";
 async function openModuleInterface(target){
   if(busy||liveKdbMode||s?.verdi_snapshot)return;
@@ -4169,9 +4215,45 @@ async function openModuleInterface(target){
   }catch(err){status(err.message,true);}
 }
 mountShellUI({ops, context:()=>({mod,rev,editable:!!s&&!busy&&!liveKdbMode&&!s.verdi_snapshot&&!largeEditorOverview(),center:editorViewportPlacement()}),notify:(t)=>status(t,true)});
+async function hierarchyEdit(op,target,expected=rev){
+  if(busy||liveKdbMode||s?.verdi_snapshot||expected!==rev)return false;
+  busy=true;
+  try{
+    const result=await api("ops",{module:mod,ops:[op],revision:expected});
+    treeCache.clear();showCounts.clear();
+    if(op.op==="set_top"){openBranches.clear();openBranches.add("[]");}
+    focus="";filter="";$("netQuery").value="";
+    await doLoad(target||result.top,true,target&&target!==result.top?null:[]);
+    status(op.op==="set_top"?"已设置工程顶层："+result.top:op.op==="delete_module"?"已删除模块定义："+op.target:"已新建模块："+op.name,false,{tone:"success"});
+    return true;
+  }catch(err){status(err.message,true);uiAlert(err.message,{title:"层级管理"});return false;}
+  finally{busy=false;}
+}
+$("hierarchyTools").hidden=liveKdbMode;
 $("addModule").onclick = async () => {
-  const name = await uiPrompt("输入新建子模块的 Verilog 标识符名称：", "", { title: "新建子模块", placeholder: "例如 alu_core" });
-  if (name?.trim() && await ops([{ op: "module", name: name.trim() }])) doLoad(name.trim(), true);
+  if(busy||liveKdbMode||s?.verdi_snapshot)return;
+  const expected=rev;
+  const name = await uiPrompt("输入新建模块的 Verilog 标识符名称：", "", { title: "新建模块定义", placeholder: "例如 alu_core" });
+  if(name?.trim())await hierarchyEdit({op:"module",name:name.trim()},name.trim(),expected);
+};
+function setHierarchyTop(target){
+  if(target!==topName)return hierarchyEdit({op:"set_top",target},target);
+}
+async function deleteHierarchyModule(target){
+  if(target===topName||busy||liveKdbMode||s?.verdi_snapshot)return;
+  const expected=rev;
+  if(await uiConfirm("删除模块定义 "+target+" 及其电路、布局和源码关联？仍被例化的定义不会删除，可使用 Ctrl+Z 撤销。",{title:"删除模块定义",okText:"删除",danger:true}))
+    await hierarchyEdit({op:"delete_module",target},null,expected);
+}
+$("setModuleTop").onclick=()=>setHierarchyTop(mod);
+$("deleteModuleDef").onclick=()=>deleteHierarchyModule(mod);
+$("refreshHierarchy").onclick=async()=>{
+  if(busy||liveKdbMode)return;
+  busy=true;
+  try{treeCache.clear();showCounts.clear();openBranches.clear();openBranches.add("[]");
+      focus="";filter="";$("netQuery").value="";await doLoad(null,true,[]);
+      status("已按工程顶层 "+topName+" 刷新层级");}
+  finally{busy=false;}
 };
 $("renameModuleDef").onclick = async () => {
   if (!s || busy || s.verdi_snapshot || liveKdbMode || largeEditorOverview()) return;
@@ -4225,8 +4307,9 @@ const tagTool = mountTagPlacement({
   },
 });
 const { clearTagPlacement, startTagPlacement } = tagTool;
+import {chooseTagBits as chooseHubBits} from "/ui/tag-bit-picker.js";
 const hubTool=mountBusHub({
-  button:$("placeBusHub"), canvas, pick:pickTagWire, setMode, status, refresh:updateSelectionPill, ops,
+  button:$("placeBusHub"), canvas, pick:pickHubWire, chooseBits:(name,range)=>chooseHubBits(name,range,{title:"集线器输入选位",allText:"使用整根总线",selectedText:"添加所选位"}), setMode, status, refresh:updateSelectionPill, ops,
   point:e=>{const p=pt(e);return [locate(p.x),locate(p.y)];},
   state:()=>({module:mod,revision:rev,spacePan,editable:!!s&&!liveKdbMode&&!s.verdi_snapshot&&!editorParked()&&shownView!=="source"&&!largeEditorOverview()&&!busy&&!drag}),
 });
@@ -4786,6 +4869,7 @@ document.addEventListener("keydown", e => {
     return;
   }
 
+  if(hubTool.session&&(mapped==="remove"||key==="backspace")){e.preventDefault();if(!e.repeat)hubTool.pop();return;}
   if (mapped === "save") { e.preventDefault(); saveProject(); return; }
   if (!mapped && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && key==="s") {e.preventDefault();openProjectSaveDialog();return;}
   if (!s || shownView === "source" || drag || busy) return;
@@ -4936,19 +5020,30 @@ const { syncVerilogExportButton } = exportDrawer;
 async function replace(which, p = {}, onError = null, openedFile = null) {
   if (liveKdbMode || busy) return; busy = true; status("处理中…");
   try {
+    const previousModule=mod, previousPath=activeInstance, previousTrail=definitionTrail.slice();
     const a = await api(which, { ...p, revision: rev });
     fullEditorScope = null; resetFullEditorPrompt(); canvasClipboard = null; sourceOverride = null;
     hiddenSignalsByModule.clear(); wireMarksByModule.clear(); hideWireTooltip(); signalVisibilitySelection = null;
     focus = ""; filter = ""; $("netQuery").value = "";
     if ($("importDialog").open) $("importDialog").close();
     if ($("verdiDialog").open) $("verdiDialog").close();
-    treeCache.clear(); openBranches.clear(); openBranches.add("[]"); showCounts.clear();
-    await doLoad(a.top, true, []);
+    treeCache.clear();
+    if(which==="import-merge"&&!a.top_changed){
+      // The root and its expanded branches remain intact. Open the imported
+      // definition without pretending it is the project's instance root.
+      const target=a.imported_top||a.top;
+      const path=target===a.top?[]:target===previousModule?previousPath:null;
+      definitionTrail=path===null&&target===previousModule?previousTrail:[];
+      await doLoad(target,true,path);
+    }else{
+      openBranches.clear(); openBranches.add("[]"); showCounts.clear();
+      await doLoad(a.top,true,[]);
+    }
     if(which==="project"&&(openedFile||a.local_file)&&projectIdentity===a.project_id){
       projectFile=a.local_file?{kind:"local",name:a.local_file.name,includeSource:a.local_file.include_source,projectId:projectIdentity,savedRevision:a.revision}:bindProjectFile(openedFile,projectIdentity,a.revision);
       updateProjectFileCaption();
     }
-    if (s) status(which === "import-merge" ? "已合并至 " + a.top + " · 新增/填充 " + a.added_modules.length + " 个定义 · 保留 " + a.reused_modules.length + " 个已有定义 · rev " + rev : "已打开 " + a.top + " · rev " + rev, false, { tone: "success" });
+    if (s) status(which === "import-merge" ? "已导入 " + (a.imported_top||a.top) + " · 工程顶层 " + a.top + " · 新增/填充 " + a.added_modules.length + " 个定义 · 保留 " + a.reused_modules.length + " 个已有定义 · rev " + rev : "已打开 " + a.top + " · rev " + rev, false, { tone: "success" });
     return true;
   } catch (e) {
     if (onError) onError(e);
@@ -5229,8 +5324,9 @@ $("importForm").onsubmit = async e => {
     if (files.reduce((a, f) => a + f.size, 0) > 60 * 1024 * 1024) throw Error("输入文件总量上限约 60 MiB");
     const texts = await Promise.all(files.map(f => f.text()));
     const mode = $("rtlImportMode").value;
+    const root_policy=mode==="merge-keep"?"keep":mode==="merge-promote"?"promote":"auto";
     if (mode === "replace" && !(await okReplace())) return;
-    if (current()) await replace(mode === "replace" ? "import" : "import-merge", { sources: texts.slice(0, hdls.length), libs: texts.slice(hdls.length), source_names: hdls.map(f => f.webkitRelativePath || f.name), lib_info: libs.map(f => ({file: f.webkitRelativePath || f.name})), top }, x => { if (current()) showImportError(x, hdls, libs); });
+    if (current()) await replace(mode === "replace" ? "import" : "import-merge", { sources: texts.slice(0, hdls.length), libs: texts.slice(hdls.length), source_names: hdls.map(f => f.webkitRelativePath || f.name), lib_info: libs.map(f => ({file: f.webkitRelativePath || f.name})), top, root_policy }, x => { if (current()) showImportError(x, hdls, libs); });
   } catch (x) { if (current()) showImportError(x); }
   finally { if (session === importSession) submit.disabled = false; }
 };
@@ -5323,7 +5419,8 @@ function hierarchicalNode(item, path, depth) {
     e.preventDefault(); e.stopPropagation();
     openContextMenu({x:e.clientX,y:e.clientY,title:item.name+" · "+item.module,items:[
       {label:"打开模块定义",icon:"cube",onClick:()=>navigate(item.module,path)},
-      {label:"编辑模块引脚…",icon:"settings",onClick:()=>openModuleInterface(item.module)}
+      {label:"编辑模块引脚…",icon:"settings",onClick:()=>openModuleInterface(item.module)},
+      ...(item.module!==topName?[{label:"Set as Top · 设为顶层",icon:"cube",onClick:()=>setHierarchyTop(item.module)},{label:"删除模块定义…",icon:"trash",onClick:()=>deleteHierarchyModule(item.module)}]:[])
     ]});
   });
   row.append(label); node.append(row); return node;
@@ -5368,6 +5465,31 @@ function paintHierarchy(remember) {
   }
   const head = hierarchicalNode({ name: topName, module: topName }, [], 0); list.append(head);
   if (openBranches.has("[]")) { const ul = document.createElement("ul"); ul.className = "hierarchy-list"; head.append(ul); fill(ul, [], 0); }
+  // These are library definitions, not real instance paths. Keep them visibly
+  // separate from the instance tree until instantiated in the project.
+  const detached=detachedModules.filter(n=>!hq||n.toLowerCase().includes(hq));
+  if(detached.length){
+    const group=document.createElement("li");group.className="hierarchy-detached";
+    const header=txtHtml("div","未在当前顶层例化的定义（"+detached.length+"）");header.className="hierarchy-msg";
+    const ul=document.createElement("ul");ul.className="hierarchy-list";
+    for(const n of detached.slice(0,1000)){
+      const item=document.createElement("li"),row=document.createElement("div");row.className="hierarchy-row";
+      const b=btn(n,()=>navigate(n,null));b.className="hierarchy-label";b.prepend(icon("cube"));
+      b.title="打开独立模块定义："+n;
+      if(activeInstance===null&&mod===n)b.setAttribute("aria-current","location");
+      row.addEventListener("contextmenu",ev=>{
+        if(busy||liveKdbMode||s?.verdi_snapshot)return;
+        ev.preventDefault();ev.stopPropagation();
+        openContextMenu({x:ev.clientX,y:ev.clientY,title:n,items:[
+          {label:"打开模块定义",icon:"cube",onClick:()=>navigate(n,null)},
+          {label:"Set as Top · 设为顶层",icon:"cube",onClick:()=>setHierarchyTop(n)},
+          {label:"删除模块定义…",icon:"trash",onClick:()=>deleteHierarchyModule(n)}
+        ]});
+      });
+      row.append(b);item.append(row);ul.append(item);
+    }
+    group.append(header,ul);list.append(group);
+  }
 }
 $("hierarchyFilter").oninput = () => { if (liveKdbMode) drawLiveTree(); else paintHierarchy(); };
 
@@ -6269,8 +6391,8 @@ function renderLiveFallback(report, view, entries) {
 // Bootstrap
 if (liveKdbMode) {
   document.body.classList.add("verdi-live");
-  document.title = "Digital Canvas 0.5.4 · Verdi KDB 实时";
-  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.5.4");
+  document.title = "Digital Canvas 0.5.5 · Verdi KDB 实时";
+  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.5.5");
   $("changeLiveKdb").hidden = $("liveTreeHelp").hidden = false;
   $("empty").hidden = true; $("title").textContent = "Verdi KDB 实时"; $("hierarchy").textContent = "尚未打开 KDB。";
   renderBreadcrumbs();

@@ -2,6 +2,13 @@
 import net_markers
 
 
+# Shared default geometry mirrored in ui/symbols.js; no electrical changes.
+def compact_size(count):
+    return 56,max(36,20+16*(count-1))
+
+def compact_pin_y(count,index,output=False):
+    return compact_size(count)[1]/2 if output else 10+16*index
+
 def definition(e, widths):
     m=e.pad()
     m["attributes"]["dcv_bus_hub"]="1"
@@ -22,13 +29,19 @@ def add(e,p,m,mod,o):
     center=e.visual_xy(o.get("center"))
     vectors=[]; used=set(); drawn=None
     for row in sources:
-        if not isinstance(row,dict) or set(row) not in ({"edge"},{"stub"}):
+        if not isinstance(row,dict) or ("edge" in row)==("stub" in row) or not set(row)<={"edge","stub","label","selection"}:
             raise ValueError("集线器输入无效")
         if "stub" in row:a=net_markers.stub_bits(e,p,m,mod,row["stub"])
         else:
             if drawn is None:drawn=net_markers.drawn_widths(e,p,m,mod)
-            a=net_markers.wire_bits(e,p,m,mod,row["edge"],drawn)
-        if used.intersection(a):raise ValueError("集线器输入必须是独立、无重叠的线网")
+            a=net_markers.wire_bits(e,p,m,mod,row["edge"],drawn,allow_partial=True)
+        label=row.get("label")
+        if label is not None:
+            rec=net_markers.named_net(m,label)
+            if not rec or rec["bits"]!=a:raise ValueError("集线器源网络位序已变化，请重新选择")
+        else:rec={"bits":a}
+        a,_=net_markers.selected_bits(rec,row.get("selection"))
+        if not a or used.intersection(a):raise ValueError("集线器输入位不可重叠（同一总线的不同位可以分别选择）")
         used.update(a);vectors.append(list(a))
     if len(used)>4096:raise ValueError("集线器输出最多 4096 位")
     widths=list(map(len,vectors))
@@ -51,9 +64,9 @@ def add(e,p,m,mod,o):
     cell={"type":child,"parameters":{},"attributes":{},"hide_name":0,
           "port_directions":{pin:r["direction"] for pin,r in model["ports"].items()},
           "connections":connections}
-    width,height=170,max(70,48+20*len(vectors))
+    width,height=compact_size(len(vectors))
     x=max(-99999,min(center[0]-width/2,999800));y=max(-99999,min(center[1]-height/2,999900))
-    path=[[x+width,y+47],[x+width+60,y+47]]
+    path=[[x+width,y+height/2],[x+width+36,y+height/2]]
     e.set_open_wire(p,mod,{"id":f"stub_bus_hub_{i}","value":{"endpoint":["c",inst,"Y"],"path":path}})
     mods.setdefault(child,model)
     m["cells"][inst]=cell

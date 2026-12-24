@@ -8,7 +8,7 @@
 **Local-first Digital IC Schematic Editor & RTL Viewer**  
 Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in bulk, organize offline Verdi KDB snapshots, and export clean Verilog, generic gate netlists, SVG, or high-resolution PNG — all running locally in your browser.
 
-[![Version](https://img.shields.io/badge/version-v0.5.4-2563eb?style=flat-square)](RELEASE.md)
+[![Version](https://img.shields.io/badge/version-v0.5.5-2563eb?style=flat-square)](RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
@@ -35,10 +35,10 @@ Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in
 
 ### 1. 顶层模块互联、总线路由与门级绘制
 - **分层互联与读图降噪**：支持多子模块顶层总线互联、自动绘制总线斜杠位宽标（如 `/8`、`/2`）与 T 形扇出接点；顶栏一键切换 **「全局网：全部显示 / 淡化 / 隐藏」**，可按通配符规则淡化或隐藏 `clk*` / `rst*` 等全局网络，让核心数据通路一目了然（仅改显示，不动连接）。
-- **总线集线器（Bus Hub）、位选与 TAG 标签**：使用 **「集线器」** 将多根离散线网按高位到低位打包成总线；支持总线单 bit / 连续位段 / 离散位选连线，并可配合 **TAG 网络标签** 与 **逻辑常量 `0/1`** 避免复杂跨页长走线。
+- **总线集线器（Bus Hub）、位选与 TAG 标签**：使用 **「集线器」** 将多根离散线网或同一总线不重叠的位段按选择顺序从高位到低位打包成总线，支持单项移除、清空与紧凑汇聚符号；支持总线单 bit / 连续位段 / 离散位选连线，并可配合 **TAG 网络标签** 与 **逻辑常量 `0/1`** 避免复杂跨页长走线。
 - **完整内置器件库与自建符号**：内置逻辑门（AND/OR/XOR/NAND/NOR/XNOR/NOT/BUF 及多输入变体）、MUX2/4/8/16、比较器与多种 DFF 触发器模型；支持导入标准单元 `.v` / `.lib` 并通过符号编辑器绘制、组合或拆分拼接自定义符号。
 - **自由手动拖线与 T 接点联动**：自动布局布线避障并优先合并兼容主干；手动拖动线段不受通道净距限制且不牵动邻线，支持拐角与 T 接点吸附、端点改接与主干联动。
-- **对齐、分布与自由标注**：框选或 Shift / Ctrl 多选后支持 8 种对齐与等距分布，支持旋转元件与标注；内置直线、矩形、椭圆与无框可调字号文本标注。
+- **对齐、分布与自由标注**：框选或 Shift / Ctrl 多选后支持 8 种对齐与等距分布，支持旋转元件与标注；内置直线、矩形、椭圆与无框可调字号文本标注，文本框按实际字体尺寸自适应。
 
 <div align="center">
   <img src="docs/preview-hierarchy.png" alt="Digital Canvas v0.5.4 浅色主题下的顶层多模块总线互联、全局网淡化与总线位宽标" width="900">
@@ -64,9 +64,9 @@ Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in
 
 ### 3. 为真实 IC 工作流打造的交互与工程管理
 - **同页多工程与跨工程复用**：顶部工程标签栏可一键开启多个独立工程，各自维护视角与撤销历史；同一服务下可直接跨工程复制粘贴实例（连同内部连接、依赖子模块与单元模型）或单个标注，冲突自动拒绝并支持撤销。
-- **安全合并上层 RTL 与缺失子模块占位**：导入新的上层 RTL 时默认采用**安全合并**，完整保留已有子模块的电路、手动走线、TAG 与标注；遇到未定义子模块时自动生成明确占位接口，支持直接编辑引脚方向、名称、位宽与边侧位置。
+- **安全合并上层 RTL 与缺失子模块占位**：导入新的上层 RTL 时默认采用**安全合并**，完整保留已有子模块的电路、手动走线、TAG 与标注；独立模块默认不改变原顶层，新增上层且例化原顶层时自动提升，也可显式选择保留或提升。遇到未定义子模块时自动生成明确占位接口，支持直接编辑引脚方向、名称、位宽与边侧位置。
 - **原文件保存与灵活导航**：支持授权打开本机 `.canvas.json` 后直接 **「保存」** 回原文件（带文件冲突保护，保留源码附带策略），并兼容旧浏览器的本机路径打开方式。
-- **左侧「层级 + 信号」融合面板 & 可拖动 Dock**：上半区浏览实例树与一键「改模块名」，下半区按 **全部 / 端口 / 网络 / 标记** 分类检索信号（切层保留关键词）；悬浮工具栏拖住左侧抓手可自由摆放，双击抓手一键复位。
+- **左侧「层级 + 信号」融合面板 & 可拖动 Dock**：上半区浏览实例树，支持新建、删除、改模块名、刷新和 Set as Top，未例化定义单独列出，下半区按 **全部 / 端口 / 网络 / 标记** 分类检索信号（切层保留关键词）；悬浮工具栏拖住左侧抓手可自由摆放，双击抓手一键复位。
 - **本层端点导航与整网标色**：选中任意连线后，右侧检视器提供 **「上一个 / 下一个」** 端点循环定位（详见 [本层网络端点定位](docs/Net-Endpoint-Navigator.md)）；按 `9` / `0` 或点击悬浮胶囊色点可整网标色并同步高亮所有终端引脚。
 
 ---
@@ -134,7 +134,7 @@ python3 -m venv .venv
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 ```
 
-看到 `Digital Canvas 0.5.4 · http://127.0.0.1:8765` 即启动成功（Linux / macOS 也可直接运行 `./start.sh`）。
+看到 `Digital Canvas 0.5.5 · http://127.0.0.1:8765` 即启动成功（Linux / macOS 也可直接运行 `./start.sh`）。
 
 ### Step 2：打开浏览器，30 秒体验核心功能
 
@@ -261,8 +261,9 @@ digital-canvas/
 
 ## 版本动态
 
-当前公开最新版为 **v0.5.4**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+当前公开最新版为 **v0.5.5**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
 
+- **v0.5.5**：新增层级管理与 Set as Top，独立 RTL 模块合并不改变原顶层；集线器支持多段位选、单项移除与紧凑符号；文本框按实际文字尺寸自适应。
 - **v0.5.4**：支持原文件保存、同服务跨工程复制粘贴、默认安全合并上层 RTL、缺失子模块占位接口编辑、总线集线器、同类型标准单元批量替换与 TAG 网络归属修复。
 - **v0.5.3（含 0.5.1–0.5.2 改进）**：新增 2×/3× 高清 PNG 导出与剪贴板复制、时钟/复位全局网淡化与隐藏、总线位宽斜杠标、批量连接工作台、同页多工程标签、位选 TAG 与单元替换，并优化 HDL 导出格式。
 - **v0.5.0**：新增底部「端口与连接」工作台、表单创建带端口子模块，以及统一的分层 Verilog / 通用门级网表 / 图片导出。
