@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Digital Canvas 0.5.5 · Logic Workbench</title>
-  <link rel="stylesheet" href="/ui/port-manager.css?v=0.5.5">
-  <link rel="stylesheet" href="/style.css?v=0.5.5">
-  <link rel="stylesheet" href="/ui/project-slots.css?v=1">
+  <title>Digital Canvas 0.5.6 · Logic Workbench</title>
+  <link rel="stylesheet" href="/ui/port-manager.css?v=0.5.6">
+  <link rel="stylesheet" href="/style.css?v=0.5.6">
+  <link rel="stylesheet" href="/ui/project-slots.css?v=0.5.6">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="/ui/desktop-exit.css">
 </head>
@@ -36,7 +36,7 @@
   <div class="win-brand">
     <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
     <strong>Digital Canvas</strong>
-    <span class="ver-pill">0.5.5</span>
+    <span class="ver-pill">0.5.6</span>
   </div>
   <div role="tablist" aria-label="Digital Canvas 工作区">
     <button id="editorWorkspaceTab" role="tab" aria-selected="true" aria-controls="editorWorkspace">编辑工程</button>
@@ -57,7 +57,7 @@
     <button class="icon-only panel-toggle" id="openPalette" data-icon="leftPanel" aria-label="打开左侧面板" title="打开左侧面板" aria-controls="palette"></button>
     <div class="brand live-only-brand">
       <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
-      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.5.5</small></div>
+      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.5.6</small></div>
     </div>
     <button id="upScope" type="button" class="icon-only" data-icon="arrowUp" title="返回上一级模块 (Ctrl+E / Backspace)" aria-label="返回上一级模块" disabled></button>
     <div class="view-heading">
@@ -86,8 +86,10 @@
       <button id="downloadKdbSnapshot" type="button" data-icon="download" hidden title="将当前实例及已读取的子层导出为离线 JSON ZIP">导出离线快照</button>
     </nav>
     <div class="files">
-      <button id="save" type="button" class="primary" data-icon="save" title="保存到关联的 Canvas 工程文件 (Ctrl+S)">保存</button>
-      <button id="saveAsProject" type="button" data-icon="download" title="另存为 Canvas 工程 (Ctrl+Shift+S)">另存为</button>
+      <div class="save-split" role="group" aria-label="保存工程">
+        <button id="save" type="button" class="primary" data-icon="save" title="保存到关联的 Canvas 工程文件 (Ctrl+S)">保存</button>
+        <button id="saveAsProject" type="button" class="primary save-split-more" aria-label="另存为 Canvas 工程" title="另存为 Canvas 工程 (Ctrl+Shift+S)">▾</button>
+      </div>
       <button id="connectionManager" type="button" data-icon="table" aria-expanded="false" title="当前层级端口与连接">Manager</button>
       <button id="exportMenu" type="button" data-icon="download" aria-controls="exportMenuDialog" aria-expanded="false">导出</button>
     </div>
@@ -144,10 +146,7 @@
 
         <div class="hier-signals-section" id="hierSignalsSection" aria-label="当前层信号">
           <div class="pane-header signals-subhead">
-            <h2 data-icon="signal">
-              <span>信号</span>
-              <small id="portCount"></small>
-            </h2>
+            <h2 data-icon="signal"><span>信号</span></h2>
             <div class="signals-inline-actions">
               <button id="addPort" type="button" class="icon-only" data-icon="port" title="为当前模块添加端口 (P)" aria-label="添加端口"></button>
               <button id="addNet" type="button" class="icon-only" data-icon="plus" title="为当前模块添加内部网络" aria-label="添加内部网络"></button>
@@ -155,8 +154,11 @@
               <button id="restoreSignalVisibility" type="button" class="icon-only" data-icon="back" title="恢复全部隐藏信号" aria-label="恢复全部隐藏信号" disabled></button>
             </div>
           </div>
-          <div class="signal-scope-bar">
+          <div class="signal-meta-row">
             <span id="signalScopeTag" class="scope-chip" title="当前显示的模块"></span>
+            <small id="portCount"></small>
+          </div>
+          <div class="signal-scope-bar">
             <div class="signal-kind-tabs" role="group" aria-label="信号分类">
               <button type="button" class="sig-tab active" data-sig-kind="all" aria-pressed="true">全部</button>
               <button type="button" class="sig-tab" data-sig-kind="port" aria-pressed="false">端口</button>
@@ -532,11 +534,25 @@
 </section>
 <section id="exportImagePanel" class="export-drawer-panel" hidden>
   <h2>导出图片</h2>
-  <p>导出当前层级完整原理图。SVG 保留矢量，PNG 可直接粘贴到文档。</p>
-  <div class="buttons"><button id="exportSVG" data-icon="download">下载 SVG</button></div>
-  <label class="export-scope-row"><span>PNG 倍率</span><select id="pngExportScale"><option value="2">2×</option><option value="3">3×</option></select></label>
-  <label class="export-scope-row"><span>PNG 样式</span><select id="pngExportPreset"><option value="current">当前主题</option><option value="white">白底彩色</option><option value="mono">黑白线稿</option><option value="transparent">透明背景</option></select></label>
-  <div class="buttons" style="flex-wrap:wrap"><button type="button" id="downloadPng" data-icon="download">下载 PNG</button><button type="button" id="copyPng" class="primary">复制高清 PNG 到剪贴板</button></div>
+  <p>导出当前层级完整原理图；SVG 无损缩放，PNG 可直接粘贴到文档。</p>
+  <div class="export-subcard export-svg-card">
+    <div class="export-subcard-meta">
+      <strong>SVG 矢量图</strong>
+      <small>保留清晰文字与曲线</small>
+    </div>
+    <button id="exportSVG" data-icon="download">下载 SVG</button>
+  </div>
+  <div class="export-subcard export-png-card">
+    <div class="export-subcard-title">高清 PNG 位图</div>
+    <div class="export-png-grid">
+      <label class="export-field"><span>倍率</span><select id="pngExportScale"><option value="2">2×</option><option value="3">3×</option></select></label>
+      <label class="export-field"><span>样式</span><select id="pngExportPreset"><option value="current">当前主题</option><option value="white">白底彩色</option><option value="mono">黑白线稿</option><option value="transparent">透明背景</option></select></label>
+    </div>
+    <div class="export-png-actions">
+      <button type="button" id="downloadPng" data-icon="download">下载 PNG</button>
+      <button type="button" id="copyPng" class="primary" data-icon="copy">复制高清 PNG 到剪贴板</button>
+    </div>
+  </div>
   <p id="pngExportFeedback" role="status" aria-live="polite" hidden></p>
 </section>
 </section>
@@ -692,14 +708,26 @@
     </div>
     <small id="uniformWireActive" class="uniform-wire-status" role="status"></small>
     </fieldset>
+    <fieldset id="readingProperties" class="stroke-settings">
+      <legend>阅读与全局网</legend>
+      <div class="setting-row">
+        <div><label for="readingBusWidths">总线斜杠位宽标</label><p>在多 bit 总线上标注位宽，SVG 与线稿同步生效。</p></div>
+        <input id="readingBusWidths" type="checkbox" role="switch" checked>
+      </div>
+      <div class="setting-row setting-select-row">
+        <label for="readingMode">全局网络显示</label>
+        <select id="readingMode"><option value="show">全部显示</option><option value="dim">淡化</option><option value="hide">隐藏</option></select>
+      </div>
+      <div class="reading-inputs-grid">
+        <label for="readingPatterns">全局网络名匹配<input id="readingPatterns" maxlength="256" placeholder="clk*, rst*, reset*"></label>
+        <label for="readingFanout">最少负载<input id="readingFanout" type="number" min="1" max="999"></label>
+      </div>
+      <small class="reading-help">按前缀或 * 通配、逗号分隔；仅改变视觉显示，不修改网表。</small>
+    </fieldset>
   </div>
   <div class="settings-col">
     <fieldset id="canvasProperties" class="stroke-settings">
     <legend>画布属性</legend>
-    <div class="setting-row"><label for="readingBusWidths">总线斜杠位宽标</label><input id="readingBusWidths" type="checkbox" role="switch" checked></div>
-    <div class="setting-row"><label for="readingMode">全局网络显示</label><select id="readingMode"><option value="show">全部显示</option><option value="dim">淡化</option><option value="hide">隐藏</option></select></div>
-    <div class="setting-row"><div><label for="readingPatterns">全局网络名匹配</label><p>按名称前缀匹配，可用 * 通配；逗号分隔。不改变网表。</p></div><input id="readingPatterns" maxlength="256" size="20" placeholder="clk*, rst*, reset*"></div>
-    <div class="setting-row"><label for="readingFanout">最少负载端点数</label><input id="readingFanout" type="number" min="1" max="999" style="width:5em"></div>
     <div class="setting-row setting-select-row">
       <label for="canvasGridStyle">网格样式</label>
       <select id="canvasGridStyle"><option value="dots">点阵</option><option value="lines">方格线</option><option value="none">不显示</option></select>
@@ -767,6 +795,14 @@
   <h2 id="createPortTitle">添加端口</h2>
   <p>添加到当前模块：<strong id="createPortScope"></strong></p>
   <p class="port-batch-help">每行一个端口或标记，可混合方向和位宽；一次添加，一次撤销。</p>
+  <details id="portPasteBox" class="port-paste-box">
+    <summary>粘贴 Verilog 端口 / CSV 批量解析</summary>
+    <textarea id="portPasteInput" rows="3" spellcheck="false" placeholder="示例：input [31:0] data_i, output reg valid_o, input clk, rst_n  或  CSV: data_i, input, 8"></textarea>
+    <div class="port-paste-bar">
+      <small id="portPasteMsg"></small>
+      <button type="button" id="portPasteApply">解析填入下方</button>
+    </div>
+  </details>
   <div id="createPortRows">
     <fieldset class="port-entry"><legend>第 1 行</legend>
       <label>端口 / 网络名<input id="createPortName" data-port-field="name" required maxlength="200" placeholder="例如 data_i" autocomplete="off"></label>
@@ -774,7 +810,7 @@
         <option value="input">输入（input）</option><option value="output">输出（output）</option><option value="inout">双向（inout）</option>
         <option value="tag">TAG（绑定已有网络）</option><option value="tag_new">新建网络并放置 TAG</option><option value="const0">逻辑 0（全零）</option><option value="const1">逻辑 1（全一）</option>
       </select></label>
-      <label>位宽<input id="createPortWidth" data-port-field="width" type="number" value="1" min="1" max="4096" step="1" required></label>
+      <label>位宽<input id="createPortWidth" data-port-field="width" type="number" value="1" min="1" max="4096" step="1" required></label><label>声明范围（可选）<input id="createPortRange" data-port-field="range" placeholder="[7:0]" autocomplete="off"></label>
       <button type="button" data-port-remove disabled>移除</button>
     </fieldset>
   </div>
@@ -796,7 +832,7 @@
 </form></dialog>
 
 <dialog id="shortcutDialog" class="shortcut-dialog" aria-labelledby="shortcutTitle">
-  <h2 id="shortcutTitle">键盘快捷键 · 0.5.5</h2>
+  <h2 id="shortcutTitle">键盘快捷键 · 0.5.6</h2>
   <p>点击「修改」并按下新组合。设置保存在当前浏览器，不会写进工程。Esc 固定用于取消，不能改绑；按住 <kbd>Space</kbd> 或鼠标中键可随时拖动画布平移。</p>
   <p id="shortcutNotice" role="status" aria-live="polite"></p>
   <ul id="shortcutList" aria-label="当前绑定与默认键"></ul>
@@ -807,5 +843,5 @@
 </dialog>
 </div>
 <div id="verdiWorkspace" role="tabpanel" aria-labelledby="verdiWorkspaceTab" hidden></div>
-<script type="module" src="/app.js?v=0.5.5"></script>
+<script type="module" src="/app.js?v=0.5.6"></script>
 </body></html>

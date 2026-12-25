@@ -98,7 +98,7 @@ def _project_handler(path, port, offline_kdb=None, clipboard=None):
                     if u.path=="/api/manager/checks":
                         import manager_checks
                         return self.send(manager_checks.check_scope(p,a.get("module",[p["top"]])[0]))
-                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"project_id":project_id,"modules":[k for k,v in p["design"]["modules"].items() if e.design_module(v)],"detached_modules":e.detached_definitions(p),"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.5.5"})
+                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"project_id":project_id,"modules":[k for k,v in p["design"]["modules"].items() if e.design_module(v)],"detached_modules":e.detached_definitions(p),"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.5.6"})
                     if u.path=="/api/view":
                         try:
                             return self.send(e.view(p,a.get("module",[p["top"]])[0],a.get("focus",[""])[0],full=a.get("full")==["1"]))
@@ -478,6 +478,6 @@ if __name__=="__main__":
     ap.add_argument("--offline-kdb",type=Path,help="open this portable KDB snapshot in the Verdi tab")
     ap.add_argument("--desktop-session",action="store_true",help="stop after the last GUI closes; not for long-running/MCP use")
     ns=ap.parse_args()
-    print(f"Digital Canvas 0.5.5 · http://127.0.0.1:{ns.port}",flush=True)
+    print(f"Digital Canvas 0.5.6 · http://127.0.0.1:{ns.port}",flush=True)
     with app(ns.project.resolve(),ns.port,ns.offline_kdb,desktop_session=ns.desktop_session) as httpd:
         httpd.serve_forever()

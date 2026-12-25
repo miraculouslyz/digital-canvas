@@ -29,7 +29,7 @@ export function mountWorkspaceTabs(startEditor, handleShellShortcut){
      frame.src=projectFrameURL();live.hidden=false;live.append(frame);
    }
    if(!isLive)startEditor();
-   document.title=isLive?"Digital Canvas 0.5.5 · Verdi 浏览（只读）":(document.documentElement.dataset.projectName||"编辑工程")+" · Digital Canvas";
+   document.title=isLive?"Digital Canvas 0.5.6 · Verdi 浏览（只读）":(document.documentElement.dataset.projectName||"编辑工程")+" · Digital Canvas";
  }
  bar.hidden=false;
  for(const [mode,button] of Object.entries(tabs))button.onclick=()=>activate(mode,true);

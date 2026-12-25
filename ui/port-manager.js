@@ -1,5 +1,6 @@
 import {managerWorkbench} from './manager-workbench.js';
 import {managerWiring} from './manager-wiring.js';
+import {mountSlidingTabs} from './micro-interactions.js';
 // Scope-local table; no shadow design and no writes outside the existing undo transaction.
 export function createPortManager(host){
  const btn=document.getElementById('connectionManager'), box=document.createElement('section');
@@ -42,15 +43,18 @@ export function createPortManager(host){
  const node=(tag,text,cls)=>{const x=document.createElement(tag);x.textContent=text??'';if(cls)x.className=cls;return x;};
  const button=(text,fn)=>{let b=node('button',text);b.type='button';b.onclick=fn;return b;};
  const loc=(r)=>{host.locate(r);};
- const wirebar=node('div','','pm-wiring');body.before(wirebar);const wiring=managerWiring(host,wirebar,refresh);
- const wb=managerWorkbench(host,box,body,refresh,record);
+ const actionStrip=node('div','','pm-action-strip');body.before(actionStrip);
+ const wb=managerWorkbench(host,box,body,refresh,record,actionStrip);
+ const wirebar=node('div','','pm-wiring');actionStrip.append(wirebar);const wiring=managerWiring(host,wirebar,refresh);
+ const navGlider=mountSlidingTabs(box.querySelector('nav'));
  function keyNow(){let x=host.context();return x?[x.module,x.revision,x.scope].join('|'):'';}
  async function refresh(force=false){
   if(box.hidden)return;const ctx=host.context(),cur=keyNow();if(!ctx){close();return;}if(!force&&cur===key)return;
-  wb.sync(ctx,mode);wirebar.hidden=mode!=='table';wiring.sync(cur+'|'+mode);const t=++ticket;key=cur;model=null;page=0;body.replaceChildren(node('div','读取中…','pm-empty'));foot.replaceChildren();
+  wb.sync(ctx,mode);actionStrip.hidden=mode!=='table';wirebar.hidden=mode!=='table';wiring.sync(cur+'|'+mode);const t=++ticket;key=cur;model=null;page=0;body.replaceChildren(node('div','读取中…','pm-empty'));foot.replaceChildren();
   $('.pm-meta').textContent=ctx.module;$('.pm-meta').title='当前模块：'+ctx.module;
   $('.pm-filters').hidden=!['table','nets'].includes(mode);kind.hidden=mode!=='table';
   box.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===mode?'true':'false'));
+  navGlider.sync();
   if(mode==='messages'){model={};draw();return;}
   const enc=encodeURIComponent(ctx.module);
   try {const endpoint='/api/manager/workbench?module='+enc;
@@ -136,9 +140,10 @@ export function createPortManager(host){
  }
  function close(){wb.close();wiring.reset();togglePage(false);++ticket;key='';}
  function open(){togglePage(true);refresh(true);}
+ function openView(v){mode=v||'table';togglePage(true);refresh(true);}
  bar.onclick=btn.onclick=()=>{if(!box.hidden)close();else open();};
  $('[data-close]').onclick=close;box.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{mode=b.dataset.view;refresh(true);});
  filter.oninput=kind.onchange=()=>{page=0;draw();};
  box.onkeydown=e=>{if(e.key==='Escape'){close();btn.focus();e.stopPropagation();}};
- return {scopeChanged:()=>refresh(),close,record};
+ return {scopeChanged:()=>refresh(),openView,close,record};
 }

@@ -1,3 +1,4 @@
+import {tickCounter} from './micro-interactions.js';
 // Local view controls; only host.ops mutates the revisioned project. No parallel netlist.
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 const btn=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
@@ -5,8 +6,8 @@ const ref=r=>({kind:r.kind,cell:r.cell||'',pin:r.pin});
 const id=r=>JSON.stringify([r.kind,r.cell||'',r.pin]);
 const label=r=>r.cell?r.cell+'.'+r.pin:r.pin;
 const path=(ctx)=>ctx?[ctx.module,ctx.scope,ctx.revision].join('|'):'';
-export function managerWorkbench(host, box, body, refresh, record){
- const tools=el('div','','pm-batch-tools'), lists=el('div');box.insertBefore(tools,body);box.append(lists);
+export function managerWorkbench(host, box, body, refresh, record, toolsHost){
+ const tools=el('div','','pm-batch-tools'), lists=el('div');(toolsHost||box).insertBefore(tools,toolsHost?null:body);box.append(lists);
  const selected=new Map(),head=el('span'),prefix=el('input'),datalists=new Map();
  prefix.placeholder='端口前缀（可选）';prefix.setAttribute('aria-label','批量端口名前缀');
  let info=null,stamp='',mode='',busy=false,dialog=null,netPage=0;
@@ -14,7 +15,8 @@ export function managerWorkbench(host, box, body, refresh, record){
  const out=el('span','','pm-batch-status');out.setAttribute('role','status');
  const promote=btn('批量引出为端口',bulkPromote),match=btn('按同名自动互联',auto);
  tools.append(head,prefix,promote,match,out);
- function update(){box.toggleAttribute('data-pm-pending',busy);head.textContent='已选 '+selected.size;promote.disabled=!selected.size||busy;match.disabled=!info||busy;}
+ let lastSelCount=0;
+ function update(){box.toggleAttribute('data-pm-pending',busy);head.textContent='已选 '+selected.size;if(selected.size!==lastSelCount){lastSelCount=selected.size;tickCounter(head);}promote.disabled=!selected.size||busy;match.disabled=!info||busy;}
  function sync(ctx,m){
   const s=path(ctx);
   if(s!==stamp||mode!==m){close();selected.clear();info=null;delete box.dataset.pmRevision;netPage=0;out.textContent='';datalists.clear();lists.replaceChildren();}
@@ -22,7 +24,7 @@ export function managerWorkbench(host, box, body, refresh, record){
  }
  function load(data){info=data;if(data)box.dataset.pmRevision=String(data.revision);update();}
  function close(){if(dialog?.open)dialog.close();dialog=null;}
- function show(title){close();const d=el('dialog','','pm-batch-dialog'),h=el('h3',title),area=el('div','','pm-dialog-body'),err=el('output','','err'),actions=el('div','','pm-dialog-actions');d.append(h,area,err,actions);actions.append(btn('取消',()=>d.close()));err.setAttribute('role','alert');box.append(d);d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null;},{once:true});d.addEventListener('keydown',e=>e.stopPropagation());dialog=d;d.showModal();return {d,area,actions,err};}
+ function show(title,closeLabel='取消'){close();const d=el('dialog','','pm-batch-dialog'),h=el('h2',title),x=btn('×',()=>d.close()),area=el('div','','pm-dialog-body'),err=el('output','','err'),actions=el('div','','buttons pm-dialog-actions');x.className='icon-only shell-x';x.setAttribute('aria-label','关闭');x.title='关闭';h.append(x);d.append(h,area,err,actions);const cancel=btn(closeLabel,()=>d.close());actions.append(cancel);err.setAttribute('role','alert');box.append(d);d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null;},{once:true});d.addEventListener('keydown',e=>e.stopPropagation());dialog=d;d.showModal();return {d,area,actions,err,cancel};}
  async function commit(ops,s,err){
   if(!ops.length||busy)return false;
   if(s!==path(host.context())){(err?x=>err.textContent=x:warn)('工程已切换或已变更，请重新选择。');return false;}
@@ -44,7 +46,13 @@ export function managerWorkbench(host, box, body, refresh, record){
   const wrap=el('span','','pm-net-editor');const input=el('input');input.autocomplete='off';input.spellcheck=false;const initial=r.kind==='port'&&Object.hasOwn(info?.portNets||{},r.pin)?info.portNets[r.pin]:(r.net||'');input.value=initial;input.placeholder='选择或输入网络';input.setAttribute('aria-label','网络 '+label(r));input.title='选择已有网络或输入新名，回车连接；清空回车断开';input.setAttribute('list',choices(r.width));const s=stamp;
   if(!r.width||!['input','output'].includes(r.direction)){input.disabled=true;input.title='位宽或方向未确定，双向端点须显式处理。';}
   input.onkeydown=async e=>{if(e.isComposing)return;if(e.key==='Escape'){e.stopPropagation();input.value=initial;input.blur();}if(e.key==='Enter'){e.preventDefault();e.stopPropagation();const net=input.value.trim();if(net!==initial)await commit([{op:'manager_set_net',...ref(r),net}],s);}};
-  wrap.append(input,el('span',r.net||'—','pm-net-a11y'));return wrap;
+  wrap.append(input);
+  if(initial&&!input.disabled){
+   const clr=btn('×',()=>commit([{op:'manager_set_net',...ref(r),net:''}],s));
+   clr.className='pm-net-clear';clr.title='断开 '+label(r);clr.setAttribute('aria-label','断开 '+label(r));
+   wrap.append(clr);
+  }
+  wrap.append(el('span',r.net||'—','pm-net-a11y'));return wrap;
  }
  async function bulkPromote(){
   if(!selected.size)return;const chosen=[...selected.values()];if(chosen.some(r=>r.kind!=='pin')){warn('批量引出只适用于实例引脚，请取消已选的本层端口。');return;}
@@ -55,11 +63,13 @@ export function managerWorkbench(host, box, body, refresh, record){
  function auto(){
   const s=stamp,checked=new Set(selected.keys()),pairs=[];
   for(const m of info?.matches||[]){for(const target of m.targets){if(!checked.size||checked.has(id(target))||checked.has(id(m.source)))pairs.push({name:m.name,width:m.width,source:m.source,target});}}
-  const {d,area,actions,err}=show('预览按同名自动互联');
+  const {d,area,actions,err}=show('预览按同名自动互联',pairs.length?'取消':'关闭');
   area.append(el('p',(checked.size?'按已选端点筛选。':'扫描本层全部端点。')+'仅列出可确定唯一驱动且位宽一致的连接，不猜测名称。'));
-  if(!pairs.length){area.append(el('p','没有可安全连接的同名端点。'));return;}
+  if(!pairs.length){area.append(el('p','没有可安全连接的同名端点。','pm-dialog-empty'));return;}
   const boxes=[];for(const p of pairs){const row=el('label'),c=el('input');c.type='checkbox';c.checked=true;row.append(c,document.createTextNode(label(p.source)+' → '+label(p.target)+' · '+p.width+' 位'));area.append(row);boxes.push([c,p]);}
-  actions.append(btn('确认连接',async()=>{const ops=boxes.filter(([c])=>c.checked).map(([,p])=>({op:'manager_match',source:ref(p.source),target:ref(p.target)}));if(!ops.length||ops.length>250){err.textContent='请选择 1–250 对连接。';return;}await commit(ops,s,err);}));
+  const confirm=btn('确认连接',async()=>{const ops=boxes.filter(([c])=>c.checked).map(([,p])=>({op:'manager_match',source:ref(p.source),target:ref(p.target)}));if(!ops.length||ops.length>250){err.textContent='请选择 1–250 对连接。';return;}await commit(ops,s,err);});
+  confirm.className='primary';
+  actions.append(confirm);
  }
  function fixes(r,container){
   if(r.code!=='UNCONNECTED_INPUT'||!r.cell||!r.pin)return;const target={kind:'pin',cell:r.cell,pin:r.pin},w=r.width||info?.widths?.[id(target)],s=stamp;

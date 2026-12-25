@@ -13,6 +13,7 @@ export function mountReadability(change) {
   const sync = () => {
     const i=modes.indexOf(pref.mode), quick=$("globalNetCycle");
     quick.textContent="全局网："+titles[i]; quick.title="时钟 / 复位网络："+titles[i]+"。点击切换到"+titles[(i+1)%3];
+    quick.dataset.mode=pref.mode;
     $("readingMode").value=pref.mode; $("readingPatterns").value=pref.patterns;
     $("readingFanout").value=pref.fanout; $("readingBusWidths").checked=pref.widths;
   };

@@ -961,11 +961,20 @@ def apply(p,mod,ops):
             n=name(o["name"]); w=o.get("width",1)
             if type(w) is not int or not 1<=w<=4096: raise ValueError("Width must be 1–4096")
             if n in m["netnames"] or n in m["ports"]: raise ValueError("Net or port already exists")
-            i=index_bits(m); v=list(range(i,i+w));m["netnames"][n]={"bits":v,"hide_name":0,"attributes":{}}
+            shape={}
+            declared=o.get("range")
+            if declared is not None:
+                if k!="port" or not isinstance(declared,str):raise ValueError("Only ports support a declaration range")
+                match=re.fullmatch(r"\[\s*(-?\d{1,10})\s*:\s*(-?\d{1,10})\s*\]",declared)
+                if not match:raise ValueError("Invalid port declaration range")
+                a,b=map(int,match.groups())
+                if not all(-(2**31)<=x<2**31 for x in (a,b)) or abs(a-b)+1!=w:raise ValueError("Port range and width mismatch")
+                shape={"offset":min(a,b),"upto":int(a<b)}
+            i=index_bits(m); v=list(range(i,i+w));m["netnames"][n]={"bits":v,"hide_name":0,"attributes":{},**shape}
             if k=="port":
                 direction=o.get("direction")
                 if direction not in ("input","output","inout"): raise ValueError("Invalid port direction")
-                m["ports"][n]={"bits":v,"direction":direction}
+                m["ports"][n]={"bits":v,"direction":direction,**shape}
         elif k=="promote_pin":
             import manager_promote
             manager_promote.promote(sys.modules[__name__],p,mod,o["cell"],o["pin"],o.get("name"))

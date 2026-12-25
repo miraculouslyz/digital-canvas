@@ -1,3 +1,5 @@
+import { parsePortSnippet } from "/ui/port-parser.js";
+
 export function mountShellUI({ops,context,notify}) {
  const create=document.getElementById('newEditableShell'), fill=document.getElementById('fillEditableShell');
  const placeholderByDir={input:'data_i',output:'data_o',inout:'io_pad'};
@@ -19,6 +21,14 @@ export function mountShellUI({ops,context,notify}) {
         <span>端口定义</span>
         <button type="button" class="text-btn" data-add>＋ 添加端口</button>
       </div>
+      <details class="port-paste-box">
+        <summary>粘贴 Verilog 端口 / CSV 批量导入</summary>
+        <textarea data-paste-text rows="3" spellcheck="false" placeholder="示例：input [31:0] data_i, output reg valid_o, input clk, rst_n  或  CSV: data_i, input, 8"></textarea>
+        <div class="port-paste-bar">
+          <small data-paste-msg></small>
+          <button type="button" data-paste-apply>解析并填入</button>
+        </div>
+      </details>
       <div class="shell-table-wrap">
         <table class="shell-table">
           <thead><tr><th>方向</th><th>类型</th><th>信号名</th><th>位宽</th><th>自定义范围</th><th></th></tr></thead>
@@ -68,6 +78,33 @@ export function mountShellUI({ops,context,notify}) {
    }
    add('input');add('output');
    f.querySelector('[data-add]').onclick=()=>{if(body.rows.length<128)add().querySelector('[data-pin]').focus();};
+   const pasteApply=f.querySelector('[data-paste-apply]');
+   if(pasteApply){
+    pasteApply.onclick=()=>{
+     const text=f.querySelector('[data-paste-text]').value;
+     const msgEl=f.querySelector('[data-paste-msg]');
+     const {rows,errors}=parsePortSnippet(text,{maxRows:128});
+     if(!rows.length||errors.length){msgEl.textContent=errors.join('；')||'未识别到有效端口';msgEl.className='err';return;}
+     const allEmpty=Array.from(body.rows).every(r=>!r.querySelector('[data-pin]').value.trim());
+     const existing=allEmpty?[]:Array.from(body.rows).map(r=>r.querySelector('[data-pin]').value.trim());
+     if(rows.some(r=>existing.includes(r.name))||existing.length+rows.length>128){msgEl.textContent='存在重名或超出 128 个端口上限，请修改后重试';msgEl.className='err';return;}
+     if(allEmpty)body.replaceChildren();
+     for(const item of rows){
+      if(body.rows.length>=128)break;
+      const tr=add(item.direction);
+      tr.querySelector('[data-pin]').value=item.name;
+      tr.querySelector('[data-kind]').value=item.direction==='output'?item.kind:'wire';
+      tr.querySelector('[data-width]').value=String(item.width||1);
+      if(item.range&&item.range!=='['+(item.width-1)+':0]'){
+       tr.querySelector('[data-range]').value=item.range;
+       tr.querySelector('[data-width]').disabled=true;
+      }
+     }
+     msgEl.className='';
+     msgEl.textContent='已导入 '+rows.length+' 个端口'+(errors.length?'（'+errors.join('；')+'）':'');
+
+    };
+   }
   }
   function showErr(text){
    let msg=d.querySelector('output');

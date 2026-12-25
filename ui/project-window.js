@@ -23,11 +23,22 @@ export function mountProjectSlots(parkHome) {
   const add = document.getElementById("newProjectWindow");
   const back = document.getElementById("reopenProjectTab");
   const info = document.getElementById("projectSlotStatus");
+  const workspaceMeta = document.querySelector("#workspaceTabs .win-meta");
   const slots = new Map();
   const cacheKey = "dc-editor-project-tabs:" + (key ?? "main");
   const maxOpen = 8;
   let active = "", recent = null, pending = false;
   const safe = n => typeof n === "string" && n.trim() ? n.trim().slice(0, 100) : "空白工程";
+  function syncSlotStrip() {
+    const multi = slots.size > 0 || !back.hidden || Boolean(info.textContent.trim());
+    nav.hidden = !multi;
+    document.body.classList.toggle("has-project-slots", multi);
+    if (multi) {
+      if (form.parentElement !== nav) nav.insertBefore(form, back);
+    } else if (workspaceMeta && form.parentElement !== workspaceMeta) {
+      workspaceMeta.prepend(form);
+    }
+  }
   const persist = () => {
     try {
       sessionStorage.setItem(cacheKey, JSON.stringify({active, recent,
@@ -81,6 +92,7 @@ export function mountProjectSlots(parkHome) {
       if(active===id) activate(order[ix+1]??order[ix-1]??"",true);
       else { (slots.get(active)?.tab??home).focus({preventScroll:true}); persist(); }
       add.disabled=pending||slots.size>=maxOpen;
+      syncSlotStrip();
     };
     frame.addEventListener("load",()=>{
       r.observe?.disconnect();
@@ -92,6 +104,7 @@ export function mountProjectSlots(parkHome) {
     });
     name(r.label);
     slots.set(id,r); item.append(tab,close); strip.append(item); panels.append(frame);
+    syncSlotStrip();
   }
   home.onclick=()=>activate("",true);
   const updateHome=()=>{home.textContent=safe(document.documentElement.dataset.projectName||"当前工程");};
@@ -113,13 +126,14 @@ export function mountProjectSlots(parkHome) {
       const result=await resp.json();
       if(!SLOT.test(result.project_window))throw Error("服务器返回了无效的工程地址");
       build(result.project_window,"空白工程");activate(result.project_window,true);
-    } catch(err) {info.textContent=err.message||"新工程创建失败"; info.title=info.textContent;}
+    } catch(err) {info.textContent=err.message||"新工程创建失败"; info.title=info.textContent; syncSlotStrip();}
     finally {pending=false;add.disabled=slots.size>=maxOpen;}
   });
   back.onclick=()=>{
     if(!recent||slots.size>=maxOpen)return;
     const [id,label]=recent;recent=null;back.hidden=true;
     build(id,label);activate(id,true);add.disabled=slots.size>=maxOpen;
+    syncSlotStrip();
   };
   let stored=null;
   try {stored=JSON.parse(sessionStorage.getItem(cacheKey)||"null");} catch {}
@@ -130,8 +144,7 @@ export function mountProjectSlots(parkHome) {
     recent=stored.recent;back.hidden=false;
   }
   add.disabled=slots.size>=maxOpen;
-  nav.hidden=false;
-  document.body.classList.add("has-project-slots");
+  syncSlotStrip();
   activate(typeof stored?.active==="string"?stored.active:"");
   return true;
 }

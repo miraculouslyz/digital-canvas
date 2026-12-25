@@ -53,19 +53,29 @@ main.manager-host { grid-template-rows: minmax(0, 1fr) auto; }
   overflow: hidden; text-overflow: ellipsis; flex: none;
 }
 #portManager nav {
-  display: inline-flex; align-items: center; gap: 2px; flex: none;
+  position: relative; display: inline-flex; align-items: center; gap: 2px; flex: none;
   background: color-mix(in srgb, var(--field) 86%, var(--base));
   padding: 2px; border: 1px solid var(--line); border-radius: 8px;
 }
 #portManager nav button {
-  min-height: 23px; height: 23px; padding: 0 9px; border-radius: 6px;
+  position: relative; z-index: 1;
+  min-height: 23px; height: 23px; padding: 0 8px; border-radius: 6px;
   border: 1px solid transparent; background: transparent; color: var(--muted);
   font-size: 11.5px; font-weight: 500;
 }
-#portManager nav button:hover { color: var(--strong); background: var(--hover); }
+#portManager nav button:hover { color: var(--strong); background: color-mix(in srgb, var(--hover) 65%, transparent); }
 #portManager nav button[aria-pressed="true"] {
   color: var(--accent); background: var(--pill-active-bg, var(--selected));
   border-color: var(--select-edge, var(--accent)); font-weight: 600;
+  box-shadow: var(--pill-active-shadow, none);
+}
+#portManager nav.has-tab-glider button[aria-pressed="true"] {
+  background: transparent; border-color: transparent; box-shadow: none;
+}
+#portManager nav.has-tab-glider > .tab-glider {
+  border-radius: 6px;
+  background: var(--pill-active-bg, var(--selected));
+  border: 1px solid var(--select-edge, var(--accent));
   box-shadow: var(--pill-active-shadow, none);
 }
 #portManager .pm-filters {
@@ -81,25 +91,30 @@ main.manager-host { grid-template-rows: minmax(0, 1fr) auto; }
   min-height: 26px; height: 26px; padding: 2px 7px; font-size: 12px; border-radius: 6px;
 }
 
-/* Compact Contextual Table-Wiring Strip */
-#portManager .pm-wiring {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  padding: 3px 8px; border-radius: 7px; min-height: 26px;
+/* Unified Single-Row Action Strip: Batch Tools + Compact Table Wiring */
+#portManager .pm-action-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px 10px;
+  flex-wrap: wrap; padding: 3px 8px; border-radius: 7px; min-height: 28px;
   background: color-mix(in srgb, var(--field) 65%, transparent);
   border: 1px solid var(--line); font-size: 11.5px; color: var(--muted);
 }
-#portManager .pm-wiring[data-active="true"] {
-  background: color-mix(in srgb, var(--selected) 45%, var(--field));
-  border-color: color-mix(in srgb, var(--select-edge) 75%, var(--line));
-  color: var(--strong);
+#portManager .pm-action-strip:has(.pm-wiring[data-active="true"]) {
+  background: color-mix(in srgb, var(--selected) 36%, var(--field));
+  border-color: color-mix(in srgb, var(--select-edge) 72%, var(--line));
 }
-#portManager .pm-wiring span { font-family: var(--mono); font-size: 11.5px; }
-#portManager .pm-wiring button { min-height: 22px; height: 22px; padding: 0 8px; font-size: 11.5px; border-radius: 5px; }
+#portManager .pm-wiring {
+  display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  margin-left: auto; font-size: 11.5px; color: var(--muted);
+}
+#portManager .pm-wiring[data-active="false"] { display: none; }
+#portManager .pm-wiring[data-active="true"] { color: var(--strong); }
+#portManager .pm-wiring span { font-family: var(--mono); font-size: 11px; }
+#portManager .pm-wiring button { min-height: 22px; height: 22px; padding: 0 7px; font-size: 11px; border-radius: 5px; }
 #portManager .pm-wiring button[data-pm-connect]:enabled {
   background: var(--action); color: #fff; border-color: transparent; font-weight: 600;
 }
 #portManager .pm-wiring strong[role="status"] {
-  margin-left: auto; font-size: 11.5px; font-weight: 550; color: var(--accent);
+  font-size: 11px; font-weight: 550; color: var(--accent);
 }
 
 /* Scrollable Data Table Body */
@@ -213,24 +228,73 @@ main.manager-host { grid-template-rows: minmax(0, 1fr) auto; }
 #canvas .pm-selected-pin { filter: drop-shadow(0 0 3px #f98319); }
 #canvas .pm-selected-pin circle { stroke: #f8730e !important; stroke-width: 3px !important; }
 
-/* Connections workbench: direct, undoable edits; table is horizontally scrollable. */
-#portManager .pm-columns{grid-template-columns:22px minmax(130px,1.55fr) 68px 48px 54px minmax(128px,1fr) minmax(103px,1.2fr) 112px;min-width:744px}
-#portManager .pm-columns input[type=checkbox]{width:15px;height:15px;min-height:0;align-self:center}
-#portManager .pm-net-editor{display:block;position:relative}
-#portManager .pm-net-editor input{box-sizing:border-box;width:100%;min-height:24px;font:11.5px var(--mono);padding:2px 6px}
-#portManager .pm-net-a11y{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-#portManager .pm-batch-tools,#portManager .pm-fixes,.pm-dialog-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-#portManager .pm-batch-tools input{max-width:135px;min-height:24px;padding:2px 6px}
-#portManager .pm-batch-tools button,#portManager .pm-fixes button,#portManager .pm-net-endpoints button{min-height:22px;padding:2px 7px;font-size:11.5px}
-#portManager .pm-batch-status:not(:empty){color:var(--warn)}
-#portManager .pm-batch-dialog{max-width:min(620px,92vw);max-height:72vh;background:var(--side);color:var(--text);border:1px solid var(--edge);border-radius:8px;padding:14px}
-#portManager .pm-batch-dialog::backdrop{background:#12182772}
-#portManager .pm-dialog-body{max-height:48vh;overflow:auto}
-#portManager .pm-dialog-body label{display:flex;align-items:center;gap:7px;padding:4px 0;font:12px var(--mono)}
-#portManager .pm-dialog-body input{width:15px;min-height:15px}
-#portManager .pm-dialog-actions{justify-content:flex-end}
-#portManager .pm-net-group{border-bottom:1px solid var(--line);padding:5px 10px}
-#portManager .pm-net-group summary{cursor:pointer;font:12px var(--mono)}
-#portManager .pm-net-endpoints{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:5px 0 0 12px}
-#portManager .pm-check-row{flex-wrap:wrap}
-#portManager .pm-fixes{flex-shrink:0}
+/* Connections workbench: zero horizontal overflow at 1280px+ and crisp Excel-style inline net editing. */
+#portManager .pm-columns {
+  grid-template-columns: 18px minmax(108px, 1.35fr) 54px 44px 46px minmax(104px, 1.15fr) minmax(82px, 1fr) 100px;
+  gap: 6px; padding: 0 8px; min-width: 614px;
+}
+#portManager .pm-columns input[type=checkbox] {
+  width: 15px; height: 15px; min-height: 0; margin: 0; padding: 0;
+  align-self: center; accent-color: var(--action); cursor: pointer;
+}
+#portManager .pm-row:has(input[type=checkbox]:checked) {
+  background: color-mix(in srgb, var(--selected) 58%, transparent);
+}
+#portManager .pm-net-editor { display: flex; align-items: center; position: relative; }
+#portManager .pm-net-editor input {
+  box-sizing: border-box; width: 100%; min-height: 23px; height: 23px;
+  font: 11.5px var(--mono); padding: 1px 20px 1px 6px; border-radius: 5px;
+  border-color: transparent; background: transparent; color: var(--text);
+  transition: border-color .12s, background-color .12s, box-shadow .12s;
+}
+#portManager .pm-net-clear {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+  width: 17px; height: 17px; min-height: 17px; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: var(--muted); font-size: 13px; line-height: 1;
+  opacity: 0; pointer-events: none; transition: opacity .12s, color .12s, background-color .12s;
+}
+#portManager .pm-row:hover .pm-net-clear,
+#portManager .pm-net-editor:focus-within .pm-net-clear { opacity: .85; pointer-events: auto; }
+#portManager .pm-net-clear:hover { opacity: 1; color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+#portManager .pm-row:hover .pm-net-editor input:enabled {
+  border-color: var(--line); background: var(--control);
+}
+#portManager .pm-net-editor input:focus {
+  border-color: var(--accent); background: var(--field);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+#portManager .pm-net-editor input:disabled { opacity: .65; }
+#portManager .pm-net-a11y { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+#portManager .pm-batch-tools, #portManager .pm-fixes { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+#portManager .pm-batch-tools > span:first-child { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--strong); min-width: 40px; }
+#portManager .pm-batch-tools input { max-width: 106px; min-height: 22px; height: 22px; padding: 1px 6px; font-size: 11px; border-radius: 5px; }
+#portManager .pm-batch-tools button, #portManager .pm-fixes button, #portManager .pm-net-endpoints button {
+  min-height: 22px; height: 22px; padding: 0 7px; font-size: 11px; border-radius: 5px;
+}
+#portManager .pm-batch-status:not(:empty) { color: var(--warn); }
+#portManager .pm-batch-dialog {
+  width: min(540px, 92vw); max-height: 76vh; background: var(--side); color: var(--text);
+  border: 1px solid var(--edge); border-radius: 14px; padding: 18px 20px 18px;
+}
+#portManager .pm-batch-dialog::backdrop { background: rgba(5, 8, 18, .62); backdrop-filter: blur(4px); }
+#portManager .pm-dialog-body { max-height: 46vh; overflow: auto; }
+#portManager .pm-dialog-body label {
+  display: flex; align-items: center; gap: 8px; padding: 5px 7px; margin: 2px 0;
+  border-radius: 6px; font: 12px var(--mono); cursor: pointer;
+}
+#portManager .pm-dialog-body label:hover { background: var(--hover); }
+#portManager .pm-dialog-body input { width: 15px; height: 15px; min-height: 15px; margin: 0; flex: none; accent-color: var(--action); }
+#portManager .pm-dialog-empty {
+  padding: 12px; border-radius: 8px; border: 1px dashed var(--line);
+  background: var(--field); color: var(--muted); text-align: center;
+}
+#portManager .pm-net-group { border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent); padding: 6px 10px; transition: background-color .12s; }
+#portManager .pm-net-group[open] { background: color-mix(in srgb, var(--selected) 22%, transparent); }
+#portManager .pm-net-group summary { cursor: pointer; font: 550 12px var(--mono); color: var(--strong); padding: 1px 0; }
+#portManager .pm-net-group summary:hover { color: var(--accent); }
+#portManager .pm-net-endpoints { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 5px 0 0 12px; }
+#portManager .pm-net-endpoints strong { min-width: 74px; flex: none; font-size: 11px; font-weight: 600; color: var(--muted); }
+#portManager .pm-net-none { font-size: 11.5px; color: var(--muted); }
+#portManager .pm-check-row { flex-wrap: nowrap; gap: 8px; }
+#portManager .pm-check-hit { width: auto; flex: 1 1 auto; }
+#portManager .pm-fixes { flex-shrink: 0; }

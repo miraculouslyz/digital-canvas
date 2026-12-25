@@ -8,7 +8,7 @@
 **Local-first Digital IC Schematic Editor & RTL Viewer**  
 Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in bulk, organize offline Verdi KDB snapshots, and export clean Verilog, generic gate netlists, SVG, or high-resolution PNG — all running locally in your browser.
 
-[![Version](https://img.shields.io/badge/version-v0.5.5-2563eb?style=flat-square)](RELEASE.md)
+[![Version](https://img.shields.io/badge/version-v0.5.6-2563eb?style=flat-square)](RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
@@ -63,6 +63,8 @@ Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in
 ---
 
 ### 3. 为真实 IC 工作流打造的交互与工程管理
+- **快捷放置与逻辑锥追踪**：按 A 键或右键快速搜索门、标准单元和子模块；支持层级树拖放实例、选择模式引脚直接拖线、悬停同网高亮和右键上游/下游逻辑锥（仅依据明确的驱动方向）。
+- **批量端口声明**：支持粘贴 Verilog 端口声明、CSV/TSV，保留升序、偏移及确定位宽；非法或不支持的声明明确拒绝。
 - **同页多工程与跨工程复用**：顶部工程标签栏可一键开启多个独立工程，各自维护视角与撤销历史；同一服务下可直接跨工程复制粘贴实例（连同内部连接、依赖子模块与单元模型）或单个标注，冲突自动拒绝并支持撤销。
 - **安全合并上层 RTL 与缺失子模块占位**：导入新的上层 RTL 时默认采用**安全合并**，完整保留已有子模块的电路、手动走线、TAG 与标注；独立模块默认不改变原顶层，新增上层且例化原顶层时自动提升，也可显式选择保留或提升。遇到未定义子模块时自动生成明确占位接口，支持直接编辑引脚方向、名称、位宽与边侧位置。
 - **原文件保存与灵活导航**：支持授权打开本机 `.canvas.json` 后直接 **「保存」** 回原文件（带文件冲突保护，保留源码附带策略），并兼容旧浏览器的本机路径打开方式。
@@ -134,7 +136,7 @@ python3 -m venv .venv
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 ```
 
-看到 `Digital Canvas 0.5.5 · http://127.0.0.1:8765` 即启动成功（Linux / macOS 也可直接运行 `./start.sh`）。
+看到 `Digital Canvas 0.5.6 · http://127.0.0.1:8765` 即启动成功（Linux / macOS 也可直接运行 `./start.sh`）。
 
 ### Step 2：打开浏览器，30 秒体验核心功能
 
@@ -261,8 +263,9 @@ digital-canvas/
 
 ## 版本动态
 
-当前公开最新版为 **v0.5.5**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+当前公开最新版为 **v0.5.6**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
 
+- **v0.5.6**：交互界面、快速放置、直接拖线、逻辑锥、批量端口声明及位序校验。
 - **v0.5.5**：新增层级管理与 Set as Top，独立 RTL 模块合并不改变原顶层；集线器支持多段位选、单项移除与紧凑符号；文本框按实际文字尺寸自适应。
 - **v0.5.4**：支持原文件保存、同服务跨工程复制粘贴、默认安全合并上层 RTL、缺失子模块占位接口编辑、总线集线器、同类型标准单元批量替换与 TAG 网络归属修复。
 - **v0.5.3（含 0.5.1–0.5.2 改进）**：新增 2×/3× 高清 PNG 导出与剪贴板复制、时钟/复位全局网淡化与隐藏、总线位宽斜杠标、批量连接工作台、同页多工程标签、位选 TAG 与单元替换，并优化 HDL 导出格式。
@@ -283,5 +286,5 @@ digital-canvas/
 
 ## 反馈与许可证
 
-- **问题反馈与建议**：欢迎在 GitHub 提交 Issue，或发送邮件至 [leemike0778@gmail.com](mailto:leemike0778@gmail.com)。反馈时建议附上版本号、操作系统、复现步骤与已脱敏的最小示例（请勿发送专有 RTL、PDK 或密钥）。
+- **问题反馈与建议**：欢迎通过 [GitHub Issues](https://github.com/miraculouslyz/digital-canvas/issues) 提交问题与建议。反馈时建议附上版本号、操作系统、复现步骤与已脱敏的最小示例（请勿发送专有 RTL、PDK 或密钥）。
 - **开源协议**：本项目源码基于 **[MIT License](LICENSE)** 开源。第三方工具与许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -1,5 +1,6 @@
 import { installImageExport } from "/ui/image-export.js";
 import { showToast } from "/ui/toast.js";
+import { setButtonBusy, flashButtonDone } from "/ui/micro-interactions.js";
 
 // Host callbacks are injected; mutable editor values are read at event time.
 export function mountExportDrawer({
@@ -87,6 +88,7 @@ export function mountExportDrawer({
     const file = (state.s?.top || state.mod) + (gates ? ".gates.v" : ".v");
     const trigger = $("exportMenu");
     $("verilogExportProgress").hidden = false;
+    setButtonBusy(trigger, true);
     if (document.activeElement === trigger) $("cancelVerilogExport").focus({ preventScroll: true });
     syncVerilogExportButton();
     try {
@@ -96,14 +98,18 @@ export function mountExportDrawer({
         if (x.zip_b64) download(x.filename, Uint8Array.from(atob(x.zip_b64), c=>c.charCodeAt(0)), "application/zip");
         else download(x.filename, x.verilog, "text/plain");
         const partial = parts.length!==3 && x.dependencies.length;
+        setButtonBusy(trigger, false); flashButtonDone(trigger);
         status("已导出："+x.files.join("、")+(partial ? "；仿真需另带未导出的定义" : "")+(x.ignored_init_count ? "；已忽略上电初值" : ""), false, {tone:partial || x.ignored_init_count ? "warn" : "success"});
         return;
       }
       download(file, x.verilog, "text/plain");
+      setButtonBusy(trigger, false); flashButtonDone(trigger);
       status(x.unresolved.length ? "导出完成；未解析：" + x.unresolved.join(", ") : x.external_cells.length ? "导出完成；仿真需另带单元模型：" + x.external_cells.join(", ") : "已导出 Verilog", x.unresolved.length > 0, { tone: x.unresolved.length ? "warn" : "success" });
     } catch (e) {
+      setButtonBusy(trigger, false);
       if (!ctl.signal.aborted) status("Verilog 导出失败：" + e.message, true);
     } finally {
+      setButtonBusy(trigger, false);
       if (ctl.signal.aborted) status("已取消等待，不会下载；后台导出可能仍在运行。");
       const returnFocus = document.activeElement === $("cancelVerilogExport");
       pendingVerilogExport = null;
@@ -116,6 +122,12 @@ export function mountExportDrawer({
     if (!state.s || (canArrangeOffline() && state.drag)) return;
     const pic = canvas.cloneNode(true);
     pic.style.removeProperty("background-color");
+    pic.removeAttribute("data-cone-trace");
+    pic.removeAttribute("data-hover-trace");
+    for (const el of pic.querySelectorAll("[data-cone-hit],[data-trace-hit]")) {
+      el.removeAttribute("data-cone-hit");
+      el.removeAttribute("data-trace-hit");
+    }
     const imageBox = pictureWires.prepareExport(pic, currentVisualBounds());
     pic.setAttribute("viewBox", imageBox.join(" "));
     pic.setAttribute("width", Math.ceil(imageBox[2])); pic.setAttribute("height", Math.ceil(imageBox[3]));
@@ -139,6 +151,7 @@ export function mountExportDrawer({
     evt.preventDefault();closeExportMenu(true);
     const pic=prepareExportSvg();if(!pic)return;
     download(state.mod + ".svg", new XMLSerializer().serializeToString(pic), "image/svg+xml");
+    flashButtonDone(exportAnchor);
     showToast(`已导出 ${state.mod}.svg`, { tone: "success", timeout: 2200 });
   };
 

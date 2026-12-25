@@ -1,4 +1,4 @@
-Digital Canvas · 0.5.5 离线运行说明
+Digital Canvas · 0.5.6 离线运行说明
 
 解压到新目录，保留旧版与原工程。需要 Python 3.11+。启动：
   ./start.sh --port 8788

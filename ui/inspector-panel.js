@@ -13,6 +13,7 @@ export function mountInspectorPanel({
   resizeDims, updateSelectionPill, arrangementObjects, removeSelectedPort, reanchorEndpointName,
   wireEndBlockReason, disconnectSelectedWire, removeSelection, ops, setMode, startTagPlacement,
   chosenSplitModel, showView, loadCode, canvasChildTarget, drill, canArrangeOffline, saveRoute,
+  onTraceCone, onModuleQuickAction,
 }) {
   // Right Inspector
   function figureInspector(place, key) {
@@ -279,6 +280,14 @@ export function mountInspectorPanel({
         }
       }
       appendEndpointNav(place, signalId);
+      if (onTraceCone && !pinfo.marker) {
+        const tr = document.createElement("div"); tr.className = "detail-actions cone-actions";
+        tr.append(
+          btn("追踪上游 Fanin", () => onTraceCone({ kind: "port", id: pinfo.name, label: pinfo.name }, "fanin")),
+          btn("追踪下游 Fanout", () => onTraceCone({ kind: "port", id: pinfo.name, label: pinfo.name }, "fanout"))
+        );
+        place.append(tr);
+      }
       if (!editorState.s.verdi_snapshot) {
         const del = btn(pinfo.marker ? "删除标记" : "删除端口", removeSelectedPort); del.id = "removePort"; del.className = "delete"; place.append(del);
       }
@@ -347,6 +356,12 @@ export function mountInspectorPanel({
         const convert = btn("转为手动", () => saveRoute(key, edge, manual)); convert.id = "editAutoBranch"; actions.append(convert);
       }
       if (canMoveRoute() && (editorState.s.wire_routes[key] || joined)) actions.append(btn("恢复自动", () => saveRoute(key, edge, null)));
+      if (onTraceCone && meta?.id && !meta.constant) {
+        actions.append(
+          btn("追踪上游", () => onTraceCone({ kind: "net", id: meta.id, label: meta.name || editorState.selectedRoute.net }, "fanin")),
+          btn("追踪下游", () => onTraceCone({ kind: "net", id: meta.id, label: meta.name || editorState.selectedRoute.net }, "fanout"))
+        );
+      }
       if (!editorState.s.verdi_snapshot) {
         const remove = btn("断开连线", disconnectSelectedWire); remove.className = "delete"; remove.id = "disconnectSelectedWire"; actions.append(remove);
       }
@@ -360,7 +375,34 @@ export function mountInspectorPanel({
       if (!endpointNav) place.append(txtHtml("small", "当前视图没有可确认的完整端点列表；可点选一段已解析的连线。"));
       return;
     }
-    if (!c) { place.append($("selectionHint").content.cloneNode(true)); return; }
+    if (!c) {
+      if (!liveKdbMode && !editorState.s?.verdi_snapshot && editorState.s && onModuleQuickAction) {
+        const card = document.createElement("div"); card.className = "module-quick-card";
+        const head = document.createElement("div"); head.className = "mq-head";
+        const nameEl = document.createElement("strong"); nameEl.textContent = editorState.mod || "top";
+        const metaEl = document.createElement("small");
+        const cellsN = editorState.s.cells?.length ?? 0;
+        const portsN = (editorState.s.ports || []).filter(p => !p.marker).length;
+        const netsN = editorState.s.nets?.length ?? 0;
+        metaEl.textContent = `${cellsN} 实例 · ${portsN} 端口 · ${netsN} 网络`;
+        head.append(nameEl, metaEl);
+        const grid = document.createElement("div"); grid.className = "mq-actions";
+        const canFill = Boolean($("fillEditableShell") && !$("fillEditableShell").disabled);
+        grid.append(
+          btn("添加端口 (P)", () => onModuleQuickAction("addPort")),
+          btn("编辑引脚", () => onModuleQuickAction("editPins")),
+          btn("自动布局", () => onModuleQuickAction("layout")),
+          btn(canFill ? "RTL 填充" : "新建空壳", () => onModuleQuickAction(canFill ? "fillShell" : "newShell"))
+        );
+        const tip = document.createElement("p"); tip.className = "mq-tip";
+        tip.textContent = "悬停引脚直接拖线 · 按 A 光标处放件";
+        card.append(head, grid, tip);
+        place.append(card);
+        return;
+      }
+      place.append($("selectionHint").content.cloneNode(true));
+      return;
+    }
     const title = document.createElement("h3"); title.className = "pin-title"; title.textContent = c.scopeCaption || c.name; title.title = c.live_scope || c.name;
     const typ = document.createElement("div"); typ.className = "chip";
     typ.textContent = liveKdbMode && c.verdi_kind === "npiNlRTLInst" ? (c.rtl_symbol?.label || "未识别的 RTL 运算") : liveKdbMode ? (c.verdi_definition || c.verdi_cell_class || c.type) : c.type;
@@ -402,6 +444,14 @@ export function mountInspectorPanel({
       del.className = "delete"; del.prepend(icon("trash")); act.append(del);
     }
     if (act.childElementCount) place.append(act);
+    if (onTraceCone) {
+      const coneBar = document.createElement("div"); coneBar.className = "cone-inline-bar";
+      coneBar.append(
+        btn("上游 Fanin", () => onTraceCone({ kind: "cell", id: c.name, label: c.scopeCaption || c.name }, "fanin")),
+        btn("下游 Fanout", () => onTraceCone({ kind: "cell", id: c.name, label: c.scopeCaption || c.name }, "fanout"))
+      );
+      place.append(coneBar);
+    }
     if (!editorState.s.verdi_snapshot) {
       const caption = field(place, "显示名称", "text", c.display_alias || "", async value => {
         if (value.trim() !== (c.display_alias || "")) await ops([{op:"set_cell_display_name",cell:c.name,value}]);

@@ -1,3 +1,4 @@
+import { setButtonBusy, flashButtonDone } from "/ui/micro-interactions.js";
 // Rasterize a detached export SVG. No project writes, browser storage, remote fonts or services.
 const SIZE_LIMIT = 16384, PIXEL_LIMIT = 24 * 1024 * 1024;
 export function pngDimensions(w, h, factor) {
@@ -87,6 +88,8 @@ export function installImageExport({getSvg, getName, palette, close, notify}) {
       explain("当前浏览器不支持复制 PNG；请使用「下载 PNG」。");return;
     }
     busy=true;copy.disabled=save.disabled=true;
+    const trigger=clipboard?copy:save;
+    setButtonBusy(trigger,true);
     try {
       const scale=Number(el("pngExportScale").value), preset=el("pngExportPreset").value, pic=getSvg(), name=getName();
       if (!pic) throw new Error("当前没有可导出的电路图，或拖动尚未结束。");
@@ -102,8 +105,10 @@ export function installImageExport({getSvg, getName, palette, close, notify}) {
         const link=document.createElement("a");link.href=url;link.download=name+"-"+scale+"x.png";link.click();
         setTimeout(()=>URL.revokeObjectURL(url),1000);
       }
+      setButtonBusy(trigger,false);flashButtonDone(el("exportMenu"));
       close(true);notify((clipboard?"已复制 PNG":"已下载 PNG")+" · "+dims.width+" × "+dims.height);
     } catch (error) {
+      setButtonBusy(trigger,false);
       explain(clipboard && /NotAllowed|SecurityError/.test(error?.name) ? "浏览器未允许写入剪贴板；请允许权限或使用「下载 PNG」。" :
         "PNG 导出失败："+(error?.message||error));
     } finally {busy=false;copy.disabled=save.disabled=false;}
