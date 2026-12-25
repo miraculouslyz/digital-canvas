@@ -40,7 +40,7 @@ def empty_definition(e,p,n):
             and all(type(b) is int for b in bits) and len(bits)==len(set(bits)))
 
 
-def incoming(e,p,sources,libs=None,top="",source_names=None,lib_info=None,root_policy="auto"):
+def incoming(e,p,sources,libs=None,top="",source_names=None,lib_info=None,root_policy="auto",frontend="classic"):
     if root_policy not in ("auto","keep","promote"):
         raise ValueError("无效的 RTL 导入层级策略")
     previous_top=p["top"]
@@ -49,7 +49,10 @@ def incoming(e,p,sources,libs=None,top="",source_names=None,lib_info=None,root_p
     mods=p["design"]["modules"]
     stubs={n:interface(m) for n,m in mods.items() if not e.mi.missing(m)}
     log=[]
-    imported=e.import_hdl(sources,libs,top,source_names,lib_info,existing_interfaces=stubs,compile_log=log)
+    if frontend == "slang" and not (len(mods)==1 and previous_top=="top" and not mods["top"]["ports"] and empty_definition(e,p,"top")):
+        raise ValueError("Slang 实验读取仅限空白工程或明确替换；请新建工程页签，原工程不会被清空。")
+    import sv_reader_beta
+    imported=sv_reader_beta.select(e,frontend,sources,libs,top,source_names,lib_info,existing_interfaces=stubs,compile_log=log)
     new=imported["design"]["modules"]
     root=imported["top"]
     reused=[]; added=[]; filled=[]

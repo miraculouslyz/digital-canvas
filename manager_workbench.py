@@ -19,16 +19,29 @@ class Graph:
     def __init__(self,p,mod):
         self.m = m = e.module(p,mod)
         self.bits, self.width, self.roles = {}, {}, {}
+        self.wrapper = m.get('attributes', {}).get('digital_canvas_wrapper') == '1'
+        self.declared = {}
         self.touch = defaultdict(set)
         self.names = dict(m.get('netnames',{}))
         self.names.update(m['ports'])
         self.byname = defaultdict(list)
         for pin,rec in m['ports'].items():
-            self.add(('port','',pin),rec['direction'],rec['bits'],len(rec['bits']))
+            k = ('port','',pin)
+            self.add(k,rec['direction'],rec['bits'],len(rec['bits']))
+            if self.wrapper:
+                self.declared[k] = _declared_range(rec,self.width[k])
         for cell,c in m['cells'].items():
             ds = e.dirs(p,c)
             for pin in dict.fromkeys([*ds,*c['connections']]):
-                self.add(('pin',cell,pin), ds.get(pin),c['connections'].get(pin,[]),e.width(p,m,c,pin))
+                k = ('pin',cell,pin)
+                self.add(k, ds.get(pin),c['connections'].get(pin,[]),e.width(p,m,c,pin))
+                if self.wrapper:
+                    typ = c['type']
+                    moddef = p['design']['modules'].get(typ)
+                    rec = (moddef.get('ports',{}).get(pin)
+                        if moddef is not None and not e.mi.missing(moddef)
+                        else {} if typ in e.GATES else None)
+                    self.declared[k] = _declared_range(rec,self.width[k])
 
     def add(self,k,d,b,w):
         self.bits[k],self.width[k] = tuple(b),w
@@ -60,14 +73,31 @@ class Graph:
             if len(src)!=1 or not self.free(src[0]) or any(self.roles[k] in ('both','unknown') for k in eps):continue
             loads=[k for k in eps if self.roles[k]=='load' and self.free(k) and
                    not (k[0]=='pin' and k[1]==src[0][1])]
+            if self.wrapper:
+                declared = self.declared[src[0]]
+                if declared is None:continue
+                loads = [k for k in loads if self.declared[k] == declared]
             if not loads:continue
             net=self.names.get(name)
             if net is not None:
                 b=net['bits']
                 if len(b)!=w or len(set(b))!=w or any(type(x) is not int for x in b) or self.peers(b)-set([src[0],*loads]):continue
+                if self.wrapper and _declared_range(net,w)!=declared:continue
             elif not _valid_new(self.m,name):
                 continue
             yield name,w,src[0],sorted(loads)
+
+
+def _declared_range(rec,w):
+    # Yosys bit vectors are least-significant-first, while the HDL range
+    # describes the visible indices. Defaults are [w-1:0]. Missing definition
+    # or invalid metadata is not evidence of an exact match.
+    if rec is None or type(w) is not int or w<=0:return None
+    lo=rec.get('offset',0)
+    upto=rec.get('upto',0)
+    if type(lo) is not int or type(upto) not in (int,bool) or upto not in (0,1):return None
+    hi=lo+w-1
+    return (lo,hi) if upto else (hi,lo)
 
 
 def _valid_new(m,s):
@@ -204,5 +234,9 @@ def match(p,mod,ops):
         b=rec['bits'] if rec else _allocate(g.m,w)
         if rec is None:
             g.m['netnames'][n]=dict(bits=list(b),hide_name=0,attributes={})
+            if g.wrapper:
+                left,right=g.declared[s]
+                if min(left,right)!=0 or left<right:
+                    g.m['netnames'][n].update(offset=min(left,right),upto=int(left<right))
         _put(g,s,b)
         for t in ts:_put(g,t,b)

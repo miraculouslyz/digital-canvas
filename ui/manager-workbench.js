@@ -88,8 +88,8 @@ export function managerWorkbench(host, box, body, refresh, record, toolsHost){
     offset+=80;if(offset<arr.length){const more=btn('再显示 '+Math.min(80,arr.length-offset)+' 项',()=>{more.remove();appendNext();});parent.append(more);}
    };appendNext();
   }
-  for(const n of data.slice(netPage*50,netPage*50+50)){const row=el('details','','pm-net-group');const sum=el('summary',n.name+' · '+n.width+' 位 · '+n.drivers.length+' 个驱动 → '+n.loads.length+' 个负载');row.append(sum);row.ontoggle=()=>{if(!row.open||row.childNodes.length>1)return;for(const [title,arr] of [['驱动 Driver',n.drivers],['负载 Loads',n.loads]]){const group=el('div','','pm-net-endpoints');group.append(el('strong',title));endpoints(group,arr,n);row.append(group);}};container.append(row);}
+  for(const n of data.slice(netPage*50,netPage*50+50)){const row=el('details','','pm-net-group');const sum=el('summary',n.name+' · '+n.width+' 位 · '+n.drivers.length+' 个驱动 → '+n.loads.length+' 个负载');row.append(sum);row.ontoggle=()=>{if(!row.open||row.childNodes.length>1)return;if(n.named&&host.wrapperTools){const b=btn('引出此网为 Wrapper 端口',()=>host.wrapperTools.ports([{kind:'net',net:n.name}]));row.append(b);}for(const [title,arr] of [['驱动 Driver',n.drivers],['负载 Loads',n.loads]]){const group=el('div','','pm-net-endpoints');group.append(el('strong',title));endpoints(group,arr,n);row.append(group);}};container.append(row);}
   const rerender=()=>{container.replaceChildren();foot.replaceChildren();networks(container,foot,q);};const prev=btn('‹',()=>{netPage--;rerender();}),next=btn('›',()=>{netPage++;rerender();});prev.disabled=!netPage;next.disabled=netPage+1>=total;foot.append(el('span','共 '+data.length+' 条网络 · 第 '+(netPage+1)+' / '+total+' 页'),prev,next);
  }
- return {sync,load,checkbox,checkPage,netEditor,fixes,networks,close};
+ return {sync,load,checkbox,checkPage,netEditor,fixes,networks,close,selectedPins:()=>[...selected.values()].filter(r=>r.kind==="pin")};
 }

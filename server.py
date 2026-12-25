@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import engine as e
+import sv_reader_beta
 import verdi_bridge as vb
 from verdi_live import LiveService, LiveError
 from project_clipboard import Clipboard, apply as paste_project_clip
@@ -40,7 +41,7 @@ def _project_handler(path, port, offline_kdb=None, clipboard=None):
     state_size=path.stat().st_size if path.exists() else len(json.dumps(p).encode())
     history_limit=32
     history_budget=32*1024*1024
-    reversible={"/api/ops","/api/source-models","/api/import-merge","/api/import","/api/project"}
+    reversible={"/api/ops","/api/source-models","/api/import-merge","/api/canvas-module-merge","/api/import","/api/project"}
     class Handler(BaseHTTPRequestHandler):
         def send(self,data,code=200,kind="application/json",*,workspace_frame=False):
             if isinstance(data,(dict,list)):data=json.dumps(data,ensure_ascii=False).encode()
@@ -60,6 +61,10 @@ def _project_handler(path, port, offline_kdb=None, clipboard=None):
             if not self.local():return
             u=urlparse(self.path); a=parse_qs(u.query)
             try:
+                if u.path=="/api/environment":
+                    # Passive and project-independent; no executable is launched by an HTTP request.
+                    from canvas_doctor import report
+                    return self.send(report())
                 if u.path=="/api/verdi-live/status":
                     return self.send({"available":live.available(),"can_mutate":False,
                                       **({"offline":True} if getattr(live,"offline",False) else {})})
@@ -92,13 +97,16 @@ def _project_handler(path, port, offline_kdb=None, clipboard=None):
                     if u.path=="/api/manager/connections":
                         import manager_connections
                         return self.send(manager_connections.connections(p,a.get("module",[p["top"]])[0]))
+                    if u.path=="/api/wrapper/ports":
+                        import wrapper_ports
+                        return self.send(wrapper_ports.preview(p,a.get("module",[p["top"]])[0]))
                     if u.path=="/api/manager/workbench":
                         import manager_workbench
                         return self.send(manager_workbench.view(p,a.get("module",[p["top"]])[0]))
                     if u.path=="/api/manager/checks":
                         import manager_checks
                         return self.send(manager_checks.check_scope(p,a.get("module",[p["top"]])[0]))
-                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"project_id":project_id,"modules":[k for k,v in p["design"]["modules"].items() if e.design_module(v)],"detached_modules":e.detached_definitions(p),"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.5.6"})
+                    if u.path=="/api/meta":return self.send({"top":p["top"],"revision":p["revision"],"project_id":project_id,"modules":[k for k,v in p["design"]["modules"].items() if e.design_module(v)],"detached_modules":e.detached_definitions(p),"kdb_direct":bool(vb.configured()),"can_undo":bool(history),"can_redo":bool(redo_history),"version":"0.5.7"})
                     if u.path=="/api/view":
                         try:
                             return self.send(e.view(p,a.get("module",[p["top"]])[0],a.get("focus",[""])[0],full=a.get("full")==["1"]))
@@ -186,6 +194,13 @@ def _project_handler(path, port, offline_kdb=None, clipboard=None):
                     if b.get("revision")!=p["revision"]:raise ValueError("项目已更新，请刷新画布后重试")
                     q["revision"]=p["revision"]+1
                     encoded=json.dumps(q,ensure_ascii=False,separators=(",",":")).encode("utf-8")
+                    if self.path=="/api/ops":
+                        scope=p["design"]["modules"].get(b.get("module",""),{})
+                        tagged=scope.get("attributes",{}).get("digital_canvas_wrapper")=="1"
+                        requires_undo=any(o.get("op") in ("wrapper_create","wrapper_promote") or
+                                          (tagged and o.get("op") in ("manager_match","promote_pin")) for o in b.get("ops",()))
+                        if requires_undo and max(state_size,len(encoded))>history_budget:
+                            raise ValueError("工程超过撤销容量上限（32 MiB），未执行 Wrapper 批量操作。")
                     # Keep one recoverable copy even when the previous
                     # project exceeds the memory-based undo budget.
                     if self.path in ("/api/import","/api/project"):
@@ -222,6 +237,9 @@ def _project_handler(path, port, offline_kdb=None, clipboard=None):
                     p=q;state_size=len(encoded)
                 with lock:
                     if b.get("revision")!=p["revision"]:return self.send({"error":"项目已更新，请刷新画布后重试"},409)
+                    if self.path=="/api/wrapper/preview":
+                        import wrapper_ports
+                        return self.send(wrapper_ports.preview(p,b["module"],b["items"]))
                     if self.path=="/api/undo":
                         if not history:return self.send({"revision":p["revision"],"top":p["top"],"undone":False,"can_undo":False,"can_redo":bool(redo_history)})
                         commit(copy.deepcopy(history[-1][0]))
@@ -245,10 +263,13 @@ def _project_handler(path, port, offline_kdb=None, clipboard=None):
                         captured=clipboard.resolve(b["ops"][0].get("token"))
                     snap=copy.deepcopy(p) if self.path in reversible else None
                 result={}; pending_binding=None
-                if self.path=="/api/import":q=e.import_hdl(b["sources"],b.get("libs",[]),b.get("top",""),b.get("source_names"),b.get("lib_info"))
+                if self.path=="/api/import":q=sv_reader_beta.select(e,b.get("frontend","classic"),b["sources"],b.get("libs",[]),b.get("top",""),b.get("source_names"),b.get("lib_info"))
                 elif self.path=="/api/import-merge":
                     import rtl_merge
-                    q,result=rtl_merge.incoming(e,snap,b["sources"],b.get("libs",[]),b.get("top",""),b.get("source_names"),b.get("lib_info"),root_policy=b.get("root_policy","auto"))
+                    q,result=rtl_merge.incoming(e,snap,b["sources"],b.get("libs",[]),b.get("top",""),b.get("source_names"),b.get("lib_info"),root_policy=b.get("root_policy","auto"),frontend=b.get("frontend","classic"))
+                elif self.path=="/api/canvas-module-merge":
+                    import canvas_module_merge
+                    q,result=canvas_module_merge.incoming(snap,b["project"],b.get("module",""),b.get("name",""))
                 elif self.path=="/api/source-models":
                     q=snap; result=e.import_model_library(q,b["files"],b.get("group",""))
                     if not result["matched"]: return self.send({"revision":q["revision"],"top":q["top"],**result})
@@ -268,38 +289,8 @@ def _project_handler(path, port, offline_kdb=None, clipboard=None):
                         import local_project_file
                         raw,pending_binding=local_project_file.open_file(b["local_path"],path)
                     else:raw=b["project"]
-                    if raw.get("version")==1 and "design" in raw:
-                        q=e.import_json(raw["design"],raw["top"],False,hydrate_missing=not bool(raw.get("verdi_connectivity_pilot")))
-                        pos=raw.get("positions",{})
-                        if not isinstance(pos,dict):raise ValueError("Invalid positions")
-                        for mn,cells in pos.items():
-                            if mn not in q["design"]["modules"] or not isinstance(cells,dict):raise ValueError("Invalid module position")
-                            for nn,xy in cells.items():
-                                if nn not in q["design"]["modules"][mn]["cells"] or not isinstance(xy,list) or len(xy)!=2 or not all(type(a) in (int,float) and -100000<a<1000000 for a in xy):raise ValueError("Invalid cell position")
-                        q["positions"]=pos
-                        port_pos=raw.get("port_positions",{})
-                        if not isinstance(port_pos,dict):raise ValueError("Invalid port positions")
-                        for mn,ports in port_pos.items():
-                            if mn not in q["design"]["modules"] or not isinstance(ports,dict):raise ValueError("Invalid module port positions")
-                            for nn,xy in ports.items():
-                                if nn not in q["design"]["modules"][mn]["ports"]:raise ValueError("Unknown port position")
-                                e.port_xy(xy)
-                        if port_pos:q["port_positions"]=port_pos
-                        e.load_visuals(q,raw)
-                        if not isinstance(raw.get("symbols",{}),dict) or len(raw.get("symbols",{}))>512:raise ValueError("Invalid symbol library")
-                        for cell_type,symbol in raw.get("symbols",{}).items():
-                            e.bind_symbol(q,cell_type,symbol)
-                        if isinstance(raw.get("verdi_connectivity_pilot"),dict):
-                            q["verdi_connectivity_pilot"]=raw["verdi_connectivity_pilot"]
-                        annotations=raw.get("source_views",{})
-                        groups=raw.get("cell_groups",{})
-                        if not isinstance(annotations,dict) or not isinstance(groups,dict):raise ValueError("Invalid project view metadata")
-                        for t,record in annotations.items():e.set_source(q,t,record)
-                        for t,group in groups.items():
-                            m=q["design"]["modules"].get(t)
-                            if not m or not e.is_standard_cell(q,m) or not isinstance(group,str) or len(group)>100:raise ValueError("Invalid Liberty group")
-                            q.setdefault("cell_groups",{})[t]=group
-                    else:q=e.import_json(raw,b.get("top",""))
+                    from canvas_project import load
+                    q=load(raw,b.get("top",""))
                 elif self.path=="/api/ops":q=(paste_project_clip(snap,b["module"],captured,b["ops"][0]) if captured else e.apply(snap,b["module"],b["ops"]))
                 else:return self.send({"error":"Not found"},404)
                 with lock:
@@ -313,6 +304,7 @@ def _project_handler(path, port, offline_kdb=None, clipboard=None):
                         local_binding={**pending_binding,"project_id":project_id}
                         result["local_file"]={"name":pending_binding["path"].name,"include_source":pending_binding["include_source"]}
                     self.send({"revision":q["revision"],"top":q["top"],"project_id":project_id,"can_undo":bool(history),"can_redo":bool(redo_history),**result})
+            except sv_reader_beta.TopChoice as ex:self.send({"error":str(ex),"code":"slang_top_choice","candidates":ex.candidates},422)
             except e.ImportDiagnostic as ex:self.send({"error":str(ex),"details":ex.details,"locations":ex.locations},400)
             except (ValueError,TypeError,KeyError,OSError,AttributeError) as ex:self.send({"error":str(ex)},400)
     def close():
@@ -478,6 +470,6 @@ if __name__=="__main__":
     ap.add_argument("--offline-kdb",type=Path,help="open this portable KDB snapshot in the Verdi tab")
     ap.add_argument("--desktop-session",action="store_true",help="stop after the last GUI closes; not for long-running/MCP use")
     ns=ap.parse_args()
-    print(f"Digital Canvas 0.5.6 · http://127.0.0.1:{ns.port}",flush=True)
+    print(f"Digital Canvas 0.5.7 · http://127.0.0.1:{ns.port}",flush=True)
     with app(ns.project.resolve(),ns.port,ns.offline_kdb,desktop_session=ns.desktop_session) as httpd:
         httpd.serve_forever()

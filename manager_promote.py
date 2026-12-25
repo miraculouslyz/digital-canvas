@@ -62,6 +62,10 @@ def _plan(e,p,mod,cell,pin,name):
     return result,v,meta
 
 def preview(e,p,mod,cell,pin,name=None):
+    if e.module(p,mod).get("attributes",{}).get("digital_canvas_wrapper")=="1":
+        import wrapper_ports
+        r=wrapper_ports.preview(p,mod,[dict(kind="pin",cell=cell,pin=pin,name=name)])["ports"][0]
+        return dict(module=mod,net=r["name"],**r)
     return _plan(e,p,mod,cell,pin,name)[0]
 
 def promote(e,p,mod,cell,pin,name=None):

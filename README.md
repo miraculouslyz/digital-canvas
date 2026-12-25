@@ -8,7 +8,7 @@
 **Local-first Digital IC Schematic Editor & RTL Viewer**  
 Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in bulk, organize offline Verdi KDB snapshots, and export clean Verilog, generic gate netlists, SVG, or high-resolution PNG — all running locally in your browser.
 
-[![Version](https://img.shields.io/badge/version-v0.5.6-2563eb?style=flat-square)](RELEASE.md)
+[![Version](https://img.shields.io/badge/version-v0.5.7-2563eb?style=flat-square)](RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
@@ -63,6 +63,9 @@ Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in
 ---
 
 ### 3. 为真实 IC 工作流打造的交互与工程管理
+- **Wrapper 工作台**：批量例化模块、手动布线、显式同名互联预览及批量引出端口，保留顶层和真实位序。详见 [Wrapper 操作说明](WRAPPER-PREVIEW.md)。
+- **Canvas 模块合并**：从另一份工程导入指定模块及其依赖，保留原顶层及布局、TAG、手动走线与标注；同名冲突拒绝或另名导入。详见 [模块合并说明](CANVAS-MODULE-IMPORT.md)。
+- **兼容与性能**：可选 Slang（支持时启用，单一顶层自动选择、多候选下拉）、内置快速分层布局（默认仍是 Graphviz）、小地图及后端扫描优化，还有设置/命令行离线依赖体检。
 - **快捷放置与逻辑锥追踪**：按 A 键或右键快速搜索门、标准单元和子模块；支持层级树拖放实例、选择模式引脚直接拖线、悬停同网高亮和右键上游/下游逻辑锥（仅依据明确的驱动方向）。
 - **批量端口声明**：支持粘贴 Verilog 端口声明、CSV/TSV，保留升序、偏移及确定位宽；非法或不支持的声明明确拒绝。
 - **同页多工程与跨工程复用**：顶部工程标签栏可一键开启多个独立工程，各自维护视角与撤销历史；同一服务下可直接跨工程复制粘贴实例（连同内部连接、依赖子模块与单元模型）或单个标注，冲突自动拒绝并支持撤销。
@@ -136,7 +139,7 @@ python3 -m venv .venv
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 ```
 
-看到 `Digital Canvas 0.5.6 · http://127.0.0.1:8765` 即启动成功（Linux / macOS 也可直接运行 `./start.sh`）。
+看到 `Digital Canvas 0.5.7 · http://127.0.0.1:8765` 即启动成功（Linux / macOS 也可直接运行 `./start.sh`）。
 
 ### Step 2：打开浏览器，30 秒体验核心功能
 
@@ -263,8 +266,9 @@ digital-canvas/
 
 ## 版本动态
 
-当前公开最新版为 **v0.5.6**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+当前公开最新版为 **v0.5.7**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
 
+- **v0.5.7**：Wrapper 工作台、Canvas 模块合并、可选 Slang 和快速布局、离线环境体检、渲染及后端性能优化。
 - **v0.5.6**：交互界面、快速放置、直接拖线、逻辑锥、批量端口声明及位序校验。
 - **v0.5.5**：新增层级管理与 Set as Top，独立 RTL 模块合并不改变原顶层；集线器支持多段位选、单项移除与紧凑符号；文本框按实际文字尺寸自适应。
 - **v0.5.4**：支持原文件保存、同服务跨工程复制粘贴、默认安全合并上层 RTL、缺失子模块占位接口编辑、总线集线器、同类型标准单元批量替换与 TAG 网络归属修复。
@@ -278,8 +282,8 @@ digital-canvas/
 
 ## 依赖、能力边界与安全提示
 
-- **运行依赖**：HDL 解析依赖 [Yosys](https://github.com/YosysHQ/yosys) / [YoWASP](https://github.com/YoWASP/yosys)；自动布局依赖 [Graphviz](https://graphviz.org/)；Agent 接口依赖 [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)。仓库不捆绑这些项目的二进制，也不包含任何商业 EDA 工具、PDK 或专有工程。
-- **能力边界**：仅支持 Yosys 可解析的 HDL 子集，不直接导入加密 IP 或依赖外部 `` `include `` 的工程（复杂工程可先在 EDA 环境导出结构网表）。Liberty `.lib` 仅用于引脚识别，不替代功能仿真模型；通用门级导出用于功能仿真而非工艺签核，本工具不做 STA、形式验证或晶体管级分析。实时 Verdi KDB 读取需要兼容且已授权的 Verdi Python NPI 运行时，不解析 FSDB 波形。
+- **运行依赖**：HDL 解析依赖 [Yosys](https://github.com/YosysHQ/yosys) / [YoWASP](https://github.com/YoWASP/yosys)；自动布局默认使用 [Graphviz](https://graphviz.org/)，也可选择内置快速分层布局；Agent 接口依赖 [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)。仓库不捆绑这些项目的二进制，也不包含任何商业 EDA 工具、PDK 或专有工程。
+- **能力边界**：仅支持所选 Yosys 前端可解析的 HDL 子集（可用时可选 Slang），不直接导入加密 IP 或依赖外部 `` `include `` 的工程（复杂工程可先在 EDA 环境导出结构网表）。Liberty `.lib` 仅用于引脚识别，不替代功能仿真模型；通用门级导出用于功能仿真而非工艺签核，本工具不做 STA、形式验证或晶体管级分析。实时 Verdi KDB 读取需要兼容且已授权的 Verdi Python NPI 运行时，不解析 FSDB 波形。
 - **分享前请先脱敏**：即使保存 `.canvas.json` 时不勾选附带源码，文件中仍包含模块名、信号名、参数与连线结构，**不等于脱敏**。导出通用门级网表时如勾选外部单元模型也会一并写入模型文件。请勿将真实专有设计或 PDK 作为 Issue 示例上传；仓库内所有示例均为公开教学电路。
 
 ---

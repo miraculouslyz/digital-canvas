@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Optional native pyosys backend for Digital Canvas POSIX hosts (separate process).
+
+This is not a general-purpose Yosys launcher. Install the matching official pyosys
+wheel in a dedicated environment; then point DIGITAL_CANVAS_YOSYS to this script.
+"""
+import sys
+from importlib.metadata import PackageNotFoundError, version
+
+def main():
+    flags=sys.argv[1:]
+    if flags==["-V"]:
+        print("Digital Canvas pyosys adapter / native pyosys "+version("pyosys"))
+        return
+    if len(flags)!=4 or flags[:3]!=["-Q","-T","-p"]:
+        raise SystemExit("Expected Digital Canvas argv: -Q -T -p <script>")
+    from pyosys import libyosys as ys
+    ys.run_pass(flags[3],ys.Design())
+
+if __name__=="__main__":
+    try:
+        main()
+    except (ImportError,OSError,PackageNotFoundError) as err:
+        raise SystemExit("Native pyosys is unavailable in this Python environment: "+str(err))

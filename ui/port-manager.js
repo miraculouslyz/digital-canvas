@@ -45,6 +45,7 @@ export function createPortManager(host){
  const loc=(r)=>{host.locate(r);};
  const actionStrip=node('div','','pm-action-strip');body.before(actionStrip);
  const wb=managerWorkbench(host,box,body,refresh,record,actionStrip);
+ const wrapperBar=node('div','','pm-batch-tools');wrapperBar.append(button('创建 Wrapper',()=>host.wrapperTools.create()),button('引出 Wrapper 端口',()=>host.wrapperTools.ports(wb.selectedPins())));actionStrip.prepend(wrapperBar);
  const wirebar=node('div','','pm-wiring');actionStrip.append(wirebar);const wiring=managerWiring(host,wirebar,refresh);
  const navGlider=mountSlidingTabs(box.querySelector('nav'));
  function keyNow(){let x=host.context();return x?[x.module,x.revision,x.scope].join('|'):'';}

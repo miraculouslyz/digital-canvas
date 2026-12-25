@@ -7,7 +7,8 @@ import { mountBusHub } from "/ui/bus-hub.js";
 import { mountTagPlacement } from "/ui/tag-placement.js";
 import { mountExportDrawer } from "/ui/export-drawer.js";
 import { mountLiveKdb } from "/ui/live-kdb.js";
-import {createPortManager} from '/ui/port-manager.js?v=0.5.6';
+import {createWrapperTools} from "/ui/wrapper-tools.js";
+import {createPortManager} from '/ui/port-manager.js?v=0.5.7';
 let portManager=null;
 import {appendWirePoint, rebaseBranch, cutBranch} from "/ui/manual-wire-drawing.js";
 import { createPictureWires } from "/ui/picture-wires.js";
@@ -303,6 +304,7 @@ function updateCanvasAppearance() {
 }
 let snapGrid = localStorage.getItem("dc-snap-grid") !== "off";
 let smartGuide = localStorage.getItem("dc-smart-guide") !== "off", guideLines = [];
+let layoutBackend = localStorage.getItem("dc-layout-backend") === "fast" ? "fast" : "auto";
 let autoReroute = localStorage.getItem("dc-auto-reroute") === "on";
 // Drawing coordinates are signed; keep the existing persisted canvas range.
 const MIN_CANVAS_COORD = -99999, MAX_CANVAS_COORD = 999999;
@@ -349,6 +351,7 @@ function updateControls() {
   $("monoInk").checked = monochrome;
   $("quickMono").setAttribute("aria-pressed", String(monochrome));
   $("smartGuide").checked = smartGuide;
+  $("layoutBackend").value = layoutBackend;
   $("autoReroute").checked = autoReroute;
   iconButton($("theme"), light ? "moon" : "sun", light ? "切换深色模式" : "切换浅色模式");
   $("theme").setAttribute("aria-pressed", String(light));
@@ -409,6 +412,12 @@ $("settings").onclick = () => {
   updateStepField();
   $("settingsDialog").showModal();
 };
+import {mountEnvironmentDoctor} from '/ui/environment-doctor.js';
+mountEnvironmentDoctor(document, async () => {
+  const response = await fetch('/api/environment', {cache:'no-store'});
+  if (!response.ok) throw Error('Environment unavailable');
+  return response.json();
+}, download);
 $("gridSettings").onclick = $("settings").onclick;
 $("canvasBackground").oninput = () => {
   if (monochrome) return;
@@ -432,6 +441,7 @@ $("settingsForm").onsubmit = e => {
   if (step !== gridStep) { gridStep = step; localStorage.setItem("dc-grid-step", String(step)); updateControls(); refreshWorldGrid(); }
 };
 $("monoInk").onchange = () => { monochrome = $("monoInk").checked; localStorage.setItem("dc-monochrome", monochrome ? "on" : "off"); updateControls(); sketch(); minimap.render(); };
+$("layoutBackend").onchange = () => { layoutBackend=$("layoutBackend").value === "fast" ? "fast" : "auto"; localStorage.setItem("dc-layout-backend",layoutBackend); };
 $("autoReroute").onchange = () => { autoReroute = $("autoReroute").checked; localStorage.setItem("dc-auto-reroute", autoReroute ? "on" : "off"); };
 $("smartGuide").onchange = () => { smartGuide = $("smartGuide").checked; localStorage.setItem("dc-smart-guide", smartGuide ? "on" : "off"); clearGuides(); };
 $("gridSnap").onchange = () => { snapGrid = $("gridSnap").checked; localStorage.setItem("dc-snap-grid", snapGrid ? "on" : "off"); updateControls(); refreshWorldGrid(); };
@@ -519,6 +529,7 @@ async function api(path, b, signal) {
     const e = Error(d.error ?? r.status);
     if (Array.isArray(d.locations)) { e.locations = d.locations; e.details = d.details; }
     if (d.code === "editor_scope_limit") e.editorScopeLimit = d;
+    if (d.code === "slang_top_choice" && Array.isArray(d.candidates)) e.slangTopCandidates = d.candidates;
     throw e;
   }
   if (typeof d.can_undo === "boolean") canUndo = d.can_undo;
@@ -568,13 +579,17 @@ const minimap = createMinimap({
 });
 
 function setView() {
-  canvas.setAttribute("viewBox", box.join(" "));
+  // CSS fixes the outer SVG size independently of viewBox. Read it before
+  // writing the camera so a pan does not synchronously flush SVG layout twice.
   const scale = Math.min(canvas.clientWidth / box[2], canvas.clientHeight / box[3]);
+  canvas.setAttribute("viewBox", box.join(" "));
   if (!scale) return;
   prevScale = scale;
-  $("zoomValue").textContent = Math.max(1, Math.round(scale * 100)) + "%";
-  $("zoomIn").disabled = box[2] / 1.2 < 180;
-  $("zoomOut").disabled = box[2] * 1.2 > 300000;
+  const label = Math.max(1, Math.round(scale * 100)) + "%";
+  if ($("zoomValue").textContent !== label) $("zoomValue").textContent = label;
+  const zoomInDisabled = box[2] / 1.2 < 180, zoomOutDisabled = box[2] * 1.2 > 300000;
+  if ($("zoomIn").disabled !== zoomInDisabled) $("zoomIn").disabled = zoomInDisabled;
+  if ($("zoomOut").disabled !== zoomOutDisabled) $("zoomOut").disabled = zoomOutDisabled;
   const gridHost = svgLayers.grid?.isConnected ? svgLayers.grid : canvas;
   const dots = gridHost.querySelectorAll("pattern circle");
   dots.forEach((dot, i) => dot.setAttribute("r", (i ? 1.2 : 0.86) / scale));
@@ -1749,6 +1764,7 @@ function rememberOfflineCamera(scope) {
   while (map.size>64) map.delete(map.keys().next().value);
 }
 function sketch(options) {
+  minimap.invalidate();
   sceneIndex = null;
   if (!s) return;
   if (largeEditorOverview()) { paintLargeEditorOverview(); return; }
@@ -4324,13 +4340,13 @@ $("layout").onclick = async () => {
   if (!s || busy) return;
   const count = Object.keys(s.wire_routes).length + Object.keys(s.wire_junctions ?? {}).length, reset = autoReroute && Boolean(count);
   if (reset && !(await uiConfirm(`重新自动走线？当前模块的 ${count} 条手动走线会恢复自动，电气连接不变。`, { title: "自动布局", okText: "确认重排" }))) return;
-  if (await ops([{ op: "layout", reset_routes: reset }])) {
+  if (await ops([{ op: "layout", reset_routes: reset, engine: layoutBackend }])) {
     if (mode !== "pointer" || figureTool) setMode("pointer");
     fit(true);
     status(reset ? "已布局并重新自动走线 · rev " + rev : count ? "已布局 · 手动走线保留 · rev " + rev : "已布局 · rev " + rev, false, { tone: "success", actionLabel: "撤销", onAction: undoCanvas });
   }
 };
-import {mountShellUI} from "/ui/editable-shell.js?v=0.5.6";
+import {mountShellUI} from "/ui/editable-shell.js?v=0.5.7";
 import {editModuleInterface} from "/ui/module-interface.js";
 async function openModuleInterface(target){
   if(busy||liveKdbMode||s?.verdi_snapshot)return;
@@ -4344,7 +4360,7 @@ async function openModuleInterface(target){
     });
   }catch(err){status(err.message,true);}
 }
-mountShellUI({ops, context:()=>({mod,rev,editable:!!s&&!busy&&!liveKdbMode&&!s.verdi_snapshot&&!largeEditorOverview(),center:editorViewportPlacement()}),notify:(t)=>status(t,true)});
+mountShellUI({ops, context:()=>({mod,rev,editable:!!s&&!busy&&!liveKdbMode&&!s.verdi_snapshot&&!largeEditorOverview()}),notify:(t)=>status(t,true)});
 async function hierarchyEdit(op,target,expected=rev){
   if(busy||liveKdbMode||s?.verdi_snapshot||expected!==rev)return false;
   busy=true;
@@ -4858,7 +4874,9 @@ canvas.addEventListener("pointerup", async e => {
       for (const p of s.ports) if (p.drawXY && intersects(p.drawXY[0] - 8, p.drawXY[1] - 8, 16, 16)) arrangedKeys.set(arrangementKey("port", p.name), ["port", p.name]);
       for (const [fk, f] of Object.entries(s.figures)) {
         const fx = Math.min(f.x, f.x + f.width), fy = Math.min(f.y, f.y + f.height);
-        if (intersects(fx, fy, Math.abs(f.width) || 4, Math.abs(f.height) || 4)) arrangedKeys.set(arrangementKey("figure", fk), ["figure", fk]);
+        // An annotation is selected only if the marquee encloses its entire geometry.
+        // An enclosing outline is not a filled hit area; selecting its contents must not move it.
+        if (fx >= x && fy >= y && fx + Math.abs(f.width) <= x + w && fy + Math.abs(f.height) <= y + h) arrangedKeys.set(arrangementKey("figure", fk), ["figure", fk]);
       }
       if (arrangedKeys.size === 1) {
         const [[kind, name]] = arrangedKeys.values();
@@ -5227,7 +5245,7 @@ async function replace(which, p = {}, onError = null, openedFile = null) {
     if ($("importDialog").open) $("importDialog").close();
     if ($("verdiDialog").open) $("verdiDialog").close();
     treeCache.clear();
-    if(which==="import-merge"&&!a.top_changed){
+    if((which==="import-merge"||which==="canvas-module-merge")&&!a.top_changed){
       // The root and its expanded branches remain intact. Open the imported
       // definition without pretending it is the project's instance root.
       const target=a.imported_top||a.top;
@@ -5242,7 +5260,7 @@ async function replace(which, p = {}, onError = null, openedFile = null) {
       projectFile=a.local_file?{kind:"local",name:a.local_file.name,includeSource:a.local_file.include_source,projectId:projectIdentity,savedRevision:a.revision}:bindProjectFile(openedFile,projectIdentity,a.revision);
       updateProjectFileCaption();
     }
-    if (s) status(which === "import-merge" ? "已导入 " + (a.imported_top||a.top) + " · 工程顶层 " + a.top + " · 新增/填充 " + a.added_modules.length + " 个定义 · 保留 " + a.reused_modules.length + " 个已有定义 · rev " + rev : "已打开 " + a.top + " · rev " + rev, false, { tone: "success" });
+    if (s) status((which === "import-merge"||which === "canvas-module-merge") ? "已导入 " + (a.imported_top||a.top) + " · 工程顶层 " + a.top + " · 新增/填充 " + a.added_modules.length + " 个定义 · 保留 " + a.reused_modules.length + " 个已有定义 · rev " + rev : "已打开 " + a.top + " · rev " + rev, false, { tone: "success" });
     return true;
   } catch (e) {
     if (onError) onError(e);
@@ -5437,6 +5455,11 @@ function clearImportError() {
 }
 function showImportError(error, hdls = [], libs = []) {
   clearImportError();
+  if (error?.slangTopCandidates?.length && $("rtlFrontend").value==="slang") {
+    const select=$("slangTopCandidates");
+    select.replaceChildren(new Option("请选择顶层",""), ...error.slangTopCandidates.map(n=>new Option(n,n)));
+    $("slangTopChoice").hidden=false; select.focus(); status("请选择 Slang 顶层"); return;
+  }
   const message = String(error?.message || error || "无法导入。");
   const details = String(error?.details || message);
   portManager?.record(message);
@@ -5456,7 +5479,13 @@ function showImportError(error, hdls = [], libs = []) {
   status("导入失败 · " + (first?.file ?? "见导入窗口诊断"), true);
   importError.scrollIntoView({ block: "nearest" });
 }
+function clearSlangTops() {
+  $("slangTopChoice").hidden=true; $("slangTopCandidates").replaceChildren(new Option("请选择顶层",""));
+}
+$("rtlFrontend").onchange=clearSlangTops;
+$("topName").oninput=clearSlangTops;
 function renderImportPicks(kind) {
+  clearSlangTops();
   const files = importPicks[kind];
   $(kind + "Picks").hidden = files.length === 0;
   $(kind + "Count").textContent = "已选 " + files.length + " 个文件";
@@ -5472,7 +5501,10 @@ for (const [kind, clear] of [["hdl", "clearHdl"], ["lib", "clearLib"]]) {
   picker.onchange = () => { clearImportError(); importPicks[kind].push(...picker.files); picker.value = ""; renderImportPicks(kind); };
   $(clear).onclick = () => { clearImportError(); importPicks[kind] = []; renderImportPicks(kind); };
 }
+let canvasModuleProject=null;
 function resetImportPicks() {
+  $("rtlFrontend").value="classic";
+  canvasModuleProject=null; $("canvasModuleName").replaceChildren(new Option("先选择 Canvas 文件","")); $("canvasModuleName").disabled=true;
   importSession++; pickedNativeProject=null;$("nativeProjectPicked").textContent="";clearImportError(); $("importForm").reset(); $("submitImport").disabled = false;
   for (const kind of ["hdl", "lib"]) { importPicks[kind] = []; renderImportPicks(kind); }
 }
@@ -5496,6 +5528,24 @@ $("openNativeProject").onclick=async()=>{
 };
 $("localProjectPath").oninput=()=>{if($("localProjectPath").value.trim()){pickedNativeProject=null;$("jsonFile").value="";$("nativeProjectPicked").textContent="";}};
 $("jsonFile").onchange=()=>{$("localProjectPath").value="";pickedNativeProject=null;$("nativeProjectPicked").textContent=$("jsonFile").files[0]?"兼容导入：保存时需要另存为。":"";};
+$("canvasModuleFile").onchange=async()=>{
+  const file=$("canvasModuleFile").files[0], session=importSession;
+  canvasModuleProject=null; clearImportError();
+  const select=$("canvasModuleName");select.disabled=true;
+  select.replaceChildren(new Option("先选择 Canvas 文件",""));
+  if(!file)return;
+  try{
+    if(file.size>60*1024*1024)throw Error("Canvas 文件上限约 60 MiB");
+    const raw=JSON.parse(await file.text());
+    if(session!==importSession||$("canvasModuleFile").files[0]!==file)return;
+    if(raw.version!==1||!raw.design?.modules||raw.verdi_connectivity_pilot)throw Error("请选择可编辑的 Canvas 工程文件。");
+    const names=Object.keys(raw.design.modules).filter(n=>!Number.parseInt(raw.design.modules[n]?.attributes?.blackbox||"0",2));
+    if(!names.length)throw Error("文件没有可编辑模块。");
+    select.replaceChildren(...names.sort((a,b)=>a.localeCompare(b)).map(n=>new Option(n,n)));
+    if(names.includes(raw.top))select.value=raw.top;
+    select.disabled=false;canvasModuleProject=raw;
+  }catch(err){if(session===importSession&&$("canvasModuleFile").files[0]===file)showImportError(err);}
+};
 $("import").onclick = () => { resetImportPicks(); $("importDialog").showModal(); };
 $("closeImport").onclick = () => $("importDialog").close();
 $("importDialog").addEventListener("close", () => { if (!$("importDialog").open) resetImportPicks(); });
@@ -5505,8 +5555,14 @@ $("importForm").onsubmit = async e => {
   const session = importSession, current = () => session === importSession && $("importDialog").open;
   clearImportError(); submit.disabled = true;
   try {
-    const native=pickedNativeProject,j=native?.file||$("jsonFile").files[0], localPath=$("localProjectPath").value.trim(), top = $("topName").value.trim();
+    const native=pickedNativeProject,j=native?.file||$("jsonFile").files[0], localPath=$("localProjectPath").value.trim(), top = $("topName").value.trim() || ($("rtlFrontend").value==="slang" ? $("slangTopCandidates").value : "");
     const hdls = importPicks.hdl.slice(), libs = importPicks.lib.slice();
+    if($("canvasModuleFile").files.length){
+      if(j||localPath||hdls.length||libs.length)throw Error("请选择一种导入方式。");
+      if(!canvasModuleProject||!$("canvasModuleName").value)throw Error("请选择有效的 Canvas 文件和模块。");
+      if(current())await replace("canvas-module-merge",{project:canvasModuleProject,module:$("canvasModuleName").value,name:$("canvasModuleAlias").value.trim()},x=>{if(current())showImportError(x);});
+      return;
+    }
     if(localPath){
       if(j||hdls.length||libs.length)throw Error("请选择一种导入方式。");
       if(current()&&await okReplace()&&current())await replace("project",{local_path:localPath},x=>{if(current())showImportError(x);});
@@ -5519,13 +5575,14 @@ $("importForm").onsubmit = async e => {
       return;
     }
     if (!hdls.length) throw Error("请至少添加一个 Verilog / SystemVerilog 文件。");
+    if ($("rtlFrontend").value==="slang" && !$("slangTopChoice").hidden && !top) { $("slangTopCandidates").focus(); return; }
     const files = [...hdls, ...libs];
     if (files.reduce((a, f) => a + f.size, 0) > 60 * 1024 * 1024) throw Error("输入文件总量上限约 60 MiB");
     const texts = await Promise.all(files.map(f => f.text()));
     const mode = $("rtlImportMode").value;
     const root_policy=mode==="merge-keep"?"keep":mode==="merge-promote"?"promote":"auto";
     if (mode === "replace" && !(await okReplace())) return;
-    if (current()) await replace(mode === "replace" ? "import" : "import-merge", { sources: texts.slice(0, hdls.length), libs: texts.slice(hdls.length), source_names: hdls.map(f => f.webkitRelativePath || f.name), lib_info: libs.map(f => ({file: f.webkitRelativePath || f.name})), top, root_policy }, x => { if (current()) showImportError(x, hdls, libs); });
+    if (current()) await replace(mode === "replace" ? "import" : "import-merge", { frontend: $("rtlFrontend").value, sources: texts.slice(0, hdls.length), libs: texts.slice(hdls.length), source_names: hdls.map(f => f.webkitRelativePath || f.name), lib_info: libs.map(f => ({file: f.webkitRelativePath || f.name})), top, root_policy }, x => { if (current()) showImportError(x, hdls, libs); });
   } catch (x) { if (current()) showImportError(x); }
   finally { if (session === importSession) submit.disabled = false; }
 };
@@ -6195,7 +6252,6 @@ function patchOfflineMove(scene, move) {
     const g=terminalGeometry(...p,monochrome), pin=scene.pins.get(key);
     if (pin) pin.tip=[g.wireX,g.wireY];
   }
-  const previousLayers=svgLayers.wires;
   const appendHit=(key,i,hit)=>{
     const node=sv("path",{d:pathPoints([hit.p,hit.q]),fill:"none",stroke:"transparent","stroke-width":12,
       "pointer-events":"stroke","data-editor-only":"yes","data-route-hit":key,"data-route-segment":i,
@@ -6246,7 +6302,7 @@ function patchOfflineMove(scene, move) {
       body?.length>=2 ? routeLegs(body,edge.branch?r.path:body) : r.path.slice(1).map((q,i)=>({p:r.path[i],q}));
     edge.pathEl.setAttribute("d",r.stubs ?
       `M ${r.stubs[0].join(" ")} L ${r.stubs[1].join(" ")} M ${r.stubs[2].join(" ")} L ${r.stubs[3].join(" ")}` : pathPoints(r.path));
-    for (const el of previousLayers.querySelectorAll(`[data-route-hit="${CSS.escape(k)}"]`)) el.remove();
+    for (const el of edge.readGroup.querySelectorAll("[data-route-hit]")) el.remove();
     edge.legs.forEach((leg,i)=>appendHit(k,i,leg));
     moveBusMark(edge);
   }
@@ -6259,6 +6315,7 @@ function patchOfflineMove(scene, move) {
     bounds=[L,H,R-L,B-H];
     scene.visualBoundsDirty=true;
   }
+  minimap.invalidate(); // patched in-place positions; scene object identity is unchanged
   rebuildOverlay(); pictureWires.sync(); layoutSelectedWireEnds(); scheduleMinimapRender();
   return true;
 }
@@ -6606,8 +6663,8 @@ function renderLiveFallback(report, view, entries) {
 // Bootstrap
 if (liveKdbMode) {
   document.body.classList.add("verdi-live");
-  document.title = "Digital Canvas 0.5.6 · Verdi KDB 实时";
-  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.5.6");
+  document.title = "Digital Canvas 0.5.7 · Verdi KDB 实时";
+  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.5.7");
   $("changeLiveKdb").hidden = $("liveTreeHelp").hidden = false;
   $("empty").hidden = true; $("title").textContent = "Verdi KDB 实时"; $("hierarchy").textContent = "尚未打开 KDB。";
   renderBreadcrumbs();
@@ -6638,9 +6695,18 @@ if (liveKdbMode) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMeta(); });
 }
 
+const wrapperTools=createWrapperTools({
+ context:()=>s&&!editorParked()&&!s.verdi_snapshot&&!liveKdbMode&&!largeEditorOverview()&&!busy?{module:mod,revision:rev,scope:cellScopeKey()}:null,
+ api:(path,b)=>api(path.replace(/^\/api\//,''),b),
+ create:(name,instances)=>ops([{op:"wrapper_create",name,instances}]),
+ enter:async name=>{await navigate(name,null);portManager?.openView("table");},
+ ops,
+ refresh:()=>portManager?.scopeChanged()
+});
+$("createWrapper").onclick=()=>wrapperTools.create();
 if (!liveKdbMode) portManager=createPortManager({
  context:()=>s&&!editorParked()&&!s.verdi_snapshot?{module:mod,revision:rev,scope:cellScopeKey()}:null,
- api:path=>api(path.replace(/^\/api\//,'')),ops,
+ api:path=>api(path.replace(/^\/api\//,'')),ops,wrapperTools,
  locate:r=>{
   if(!s||editorParked())return;
   if(shownView==='source')showView('schematic');

@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "top": "Original",
+  "positions": {
+    "Original": {
+      "a": [
+        230,
+        60
+      ],
+      "b": [
+        484,
+        60.0
+      ]
+    }
+  },
+  "revision": 0,
+  "port_positions": {
+    "Original": {
+      "x": [
+        119,
+        107.0
+      ],
+      "y": [
+        730,
+        107.0
+      ]
+    }
+  },
+  "cell_groups": {},
+  "design": {
+    "modules": {
+      "Consumer": {
+        "attributes": {},
+        "ports": {
+          "data": {
+            "direction": "input",
+            "upto": 1,
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "result": {
+            "direction": "output",
+            "upto": 1,
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        "cells": {},
+        "netnames": {
+          "data": {
+            "hide_name": 0,
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "upto": 1,
+            "attributes": {}
+          },
+          "result": {
+            "hide_name": 0,
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "upto": 1,
+            "attributes": {}
+          }
+        }
+      },
+      "Original": {
+        "attributes": {
+          "top": "00000000000000000000000000000001"
+        },
+        "ports": {
+          "x": {
+            "direction": "input",
+            "upto": 1,
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "y": {
+            "direction": "output",
+            "upto": 1,
+            "bits": [
+              6,
+              7,
+              8,
+              9
+            ]
+          }
+        },
+        "cells": {
+          "a": {
+            "hide_name": 0,
+            "type": "Producer",
+            "parameters": {},
+            "attributes": {
+              "module_not_derived": "00000000000000000000000000000001"
+            },
+            "port_directions": {
+              "data": "output",
+              "feed": "input"
+            },
+            "connections": {
+              "data": [
+                10,
+                11,
+                12,
+                13
+              ],
+              "feed": [
+                2,
+                3,
+                4,
+                5
+              ]
+            }
+          },
+          "b": {
+            "hide_name": 0,
+            "type": "Consumer",
+            "parameters": {},
+            "attributes": {
+              "module_not_derived": "00000000000000000000000000000001"
+            },
+            "port_directions": {
+              "data": "input",
+              "result": "output"
+            },
+            "connections": {
+              "data": [
+                10,
+                11,
+                12,
+                13
+              ],
+              "result": [
+                6,
+                7,
+                8,
+                9
+              ]
+            }
+          }
+        },
+        "netnames": {
+          "w": {
+            "hide_name": 0,
+            "bits": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "upto": 1,
+            "attributes": {}
+          },
+          "x": {
+            "hide_name": 0,
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "upto": 1,
+            "attributes": {}
+          },
+          "y": {
+            "hide_name": 0,
+            "bits": [
+              6,
+              7,
+              8,
+              9
+            ],
+            "upto": 1,
+            "attributes": {}
+          }
+        }
+      },
+      "Producer": {
+        "attributes": {},
+        "ports": {
+          "feed": {
+            "direction": "input",
+            "upto": 1,
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "data": {
+            "direction": "output",
+            "upto": 1,
+            "bits": [
+              6,
+              7,
+              8,
+              9
+            ]
+          }
+        },
+        "cells": {
+          "$design0.sv:3$not$1": {
+            "hide_name": 1,
+            "type": "$not",
+            "parameters": {
+              "A_SIGNED": "00000000000000000000000000000000",
+              "A_WIDTH": "00000000000000000000000000000100",
+              "Y_WIDTH": "00000000000000000000000000000100"
+            },
+            "attributes": {},
+            "port_directions": {
+              "A": "input",
+              "Y": "output"
+            },
+            "connections": {
+              "A": [
+                2,
+                3,
+                4,
+                5
+              ],
+              "Y": [
+                6,
+                7,
+                8,
+                9
+              ]
+            }
+          }
+        },
+        "netnames": {
+          "$design0.sv:3$not$1_Y": {
+            "hide_name": 1,
+            "bits": [
+              6,
+              7,
+              8,
+              9
+            ],
+            "attributes": {}
+          },
+          "data": {
+            "hide_name": 0,
+            "bits": [
+              6,
+              7,
+              8,
+              9
+            ],
+            "upto": 1,
+            "attributes": {}
+          },
+          "feed": {
+            "hide_name": 0,
+            "bits": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "upto": 1,
+            "attributes": {}
+          }
+        }
+      }
+    }
+  }
+}

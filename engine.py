@@ -886,6 +886,17 @@ def set_cell_display_name(p,m,mod,cell,value):
 
 def apply(p,mod,ops):
     if not isinstance(ops,list) or not 1<=len(ops)<=250: raise ValueError("Supply 1–250 operations")
+    if all(o.get("op")=="promote_pin" for o in ops) and module(p,mod).get("attributes",{}).get("digital_canvas_wrapper")=="1":
+        ops=[dict(op="wrapper_promote",items=[dict(kind="pin",cell=o["cell"],pin=o["pin"],name=o.get("name")) for o in ops])]
+    if any(o.get("op") in ("wrapper_create","wrapper_promote") for o in ops):
+        if len(ops)!=1 or p.get("verdi_connectivity_pilot"):
+            raise ValueError("Wrapper 操作须在可编辑工程中作为单独事务提交")
+        o=ops[0]
+        m=module(p,mod)
+        if mi.missing(m): raise ValueError("不能编辑未解析的模块")
+        if o["op"]=="wrapper_create":
+            import wrapper_create
+            return wrapper_create.perform(sys.modules[__name__],p,o)
     if any(o.get("op") in ("set_top","delete_module") for o in ops):
         if len(ops)!=1 or p.get("verdi_connectivity_pilot"):
             raise ValueError("层级管理需要单独提交到可编辑工程")
@@ -934,12 +945,20 @@ def apply(p,mod,ops):
     m=module(p,mod); pos=p["positions"].setdefault(mod,{})
     if mi.missing(m) and any(o["op"] not in ("move_port","annotation","source_view","fill_shell") for o in ops):
         raise ValueError("此子模块尚未导入 RTL；请编辑模块接口或导入实际定义。")
+    # The multi-port dialog alternates port and move_port. Consecutive new
+    # conductors can continue the allocator cursor; other operations may change
+    # the high-water mark. Never keep it outside this apply() transaction.
+    next_new_bit=None
     for o in ops:
         k=o["op"]
+        if k not in ("port","net","move_port"):next_new_bit=None
         if p.get("verdi_connectivity_pilot") and k not in ("move","move_port","layout","symbol","source_view","resize_cell","route_wire","annotation"):
             raise ValueError("Verdi RTL snapshot is read-only; positions and symbols can be changed")
         if k=="manager_match":
             continue  # The entire preview selection was validated above.
+        elif k=="wrapper_promote":
+            import wrapper_ports
+            wrapper_ports.promote(p,mod,o["items"])
         elif k=="manager_set_net":
             import manager_workbench
             manager_workbench.set_net(p,mod,o)
@@ -970,13 +989,17 @@ def apply(p,mod,ops):
                 a,b=map(int,match.groups())
                 if not all(-(2**31)<=x<2**31 for x in (a,b)) or abs(a-b)+1!=w:raise ValueError("Port range and width mismatch")
                 shape={"offset":min(a,b),"upto":int(a<b)}
-            i=index_bits(m); v=list(range(i,i+w));m["netnames"][n]={"bits":v,"hide_name":0,"attributes":{},**shape}
+            i=index_bits(m) if next_new_bit is None else next_new_bit
+            next_new_bit=i+w
+            v=list(range(i,next_new_bit));m["netnames"][n]={"bits":v,"hide_name":0,"attributes":{},**shape}
             if k=="port":
                 direction=o.get("direction")
                 if direction not in ("input","output","inout"): raise ValueError("Invalid port direction")
                 m["ports"][n]={"bits":v,"direction":direction,**shape}
         elif k=="promote_pin":
             import manager_promote
+            if m.get("attributes",{}).get("digital_canvas_wrapper")=="1":
+                raise ValueError("Wrapper 引出请单独提交")
             manager_promote.promote(sys.modules[__name__],p,mod,o["cell"],o["pin"],o.get("name"))
         elif k=="standard_cell":
             add_standard_cell(p,o["name"],o.get("ports"))
@@ -1090,7 +1113,7 @@ def apply(p,mod,ops):
             if reset:
                 for field in ("wire_routes","wire_tracks","wire_junctions"):
                     p.get(field,{}).pop(mod,None)
-            auto(p,mod)
+            auto(p,mod,o.get("engine","auto"))
         else: raise ValueError("Unknown operation: "+str(k))
     net_markers.prune(sys.modules[__name__],p,m,mod)
     stubs=p.get("open_wires",{}).get(mod,{})
@@ -1105,12 +1128,12 @@ def apply(p,mod,ops):
                 if o["op"]=="rename_cell":terminal[1]=o["name"]
                 else:stubs.pop(sid,None)
     routes=[p.get(field,{}).get(mod,{}) for field in ("wire_routes","wire_tracks")]
-    if any(routes) and any(o["op"] in ("manager_set_net","manager_match","bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
+    if any(routes) and any(o["op"] in ("wrapper_promote","manager_set_net","manager_match","bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
         valid=set(junction_edges(p,m))
         for bucket in routes:
             for key in bucket.keys()-valid:del bucket[key]
     joins=p.get("wire_junctions",{}).get(mod,{})
-    if joins and any(o["op"] in ("manager_set_net","manager_match","bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
+    if joins and any(o["op"] in ("wrapper_promote","manager_set_net","manager_match","bind_net_marker","connect","disconnect_wire","replace_wire_source","replace_wire_load","remove_cell","remove_port") for o in ops):
         valid_junctions=junction_edges(p,m)
         markers=p.get("net_markers",{}).get(mod)
         for key in list(joins):
@@ -1124,7 +1147,7 @@ def apply(p,mod,ops):
         p.setdefault("wire_layout",{})[mod]=checked_wire_layout(p,m,last["wire_layout"])
     elif any(o["op"]=="symbol" for o in ops):
         p.pop("wire_layout",None)
-    elif all(o["op"] in ("manager_match","manager_set_net","promote_pin","add_bus_hub") for o in ops):
+    elif all(o["op"] in ("wrapper_promote","manager_match","manager_set_net","promote_pin","add_bus_hub") for o in ops):
         # Existing display geometry and unaffected user-drawn branches do not need rerouting.
         layouts=p.get("wire_layout",{}).get(mod,{})
         if layouts:
@@ -1423,7 +1446,7 @@ def separated_rows(wanted,step=26):
     levels=[max(34,total/count) for total,count in blocks for _ in range(count)]
     return [round(y+i*step,6) for i,y in enumerate(levels)]
 
-def align_forward_pins(p,n,m,pairs,coords,sizes):
+def align_forward_pins(p,n,m,pairs,coords,sizes,*,indexed=False):
     # A layout engine knows bounding boxes, not the physical pin rows of resized symbols.
     # Refine only short, unblocked forward edges. Keep explicit route tracks untouched.
     routes={**p.get("wire_routes",{}).get(n,{}),**p.get("wire_tracks",{}).get(n,{})}
@@ -1445,6 +1468,11 @@ def align_forward_pins(p,n,m,pairs,coords,sizes):
         sa,oa=pin(a);sb,ob=pin(b)
         if (sa,sb)==("right","left"):
             incoming.setdefault(cb,[]).append((ca,oa,ob))
+    if indexed and incoming:
+        from fast_layer_layout import BoxRows
+        rows = BoxRows(coords,sizes)
+    else:
+        rows = None
     for k in sorted(incoming,key=lambda name:(coords[name][0],name)):
         x,y=coords[k];w,h=sizes[k]
         votes={}
@@ -1455,16 +1483,22 @@ def align_forward_pins(p,n,m,pairs,coords,sizes):
             # ordinary Graphviz placement and the obstacle-avoiding orthogonal route.
             left=coords[src][0]+sizes[src][0]
             if any(left<xx+sizes[j][0]+8 and x>xx-8 and yy-8<line<yy+sizes[j][1]+8
-                   for j,(xx,yy) in coords.items() if j not in (src,k)):continue
+                   for j,(xx,yy) in (rows.hits(line,line) if rows else coords.items()) if j not in (src,k)):continue
             key=round(top,6)
             if key in votes:votes[key][0]+=1
             else:votes[key]=[1,top]
         for _,top in sorted(votes.values(),key=lambda v:(-v[0],abs(v[1]-y),v[1])):
             if any(x<xx+sizes[j][0]+12 and x+w+12>xx and top<yy+sizes[j][1]+12 and top+h+12>yy
-                   for j,(xx,yy) in coords.items() if j!=k):continue
-            coords[k][1]=top;break
+                   for j,(xx,yy) in (rows.hits(top,top+h) if rows else coords.items()) if j!=k):continue
+            coords[k][1]=top
+            if rows: rows.update(k,top)
+            break
 
-def auto(p,n):
+def auto(p,n,backend="auto"):
+    if backend not in ("auto","graphviz","fast"):
+        raise ValueError("未知布局引擎")
+    dot=os.environ.get("DIGITAL_CANVAS_DOT","dot")
+    if backend=="auto": backend="graphviz" if shutil.which(dot) else "fast"
     m=module(p,n)
     if len(m["cells"])>600: raise ValueError("Automatic layout is limited to 600 cells per module; use hierarchy or a cone")
     # Dot orders the connected network; real painted widths/heights determine clearance.
@@ -1472,19 +1506,22 @@ def auto(p,n):
     pairs,_=links(p,m,show_unknown=True)
     connected={end[1] for a,b,_ in pairs for end in (a,b) if end[0]=="c"}
     keys=sorted(connected);coords={}
-    if keys:
+    topology={(a[1],b[1]) for a,b,_ in pairs if a[0]==b[0]=="c" and a[1]!=b[1]}
+    if keys and backend=="fast":
+        from fast_layer_layout import layer_boxes
+        coords=layer_boxes(keys,sizes,topology)
+    elif keys:
         lut={k:i for i,k in enumerate(keys)}
         unit=75
         graph=['digraph G { graph [rankdir=LR,ranksep=1.12,nodesep=0.78,pack=false];']
         for k,i in lut.items():
             w,h=sizes[k]
             graph.append(f'n{i} [shape=box,width={w/unit:.8f},height={h/unit:.8f},fixedsize=true,label=""];')
-        topology={(a[1],b[1]) for a,b,_ in pairs if a[0]==b[0]=="c" and a[1]!=b[1]}
         graph.extend(f"n{lut[a]} -> n{lut[b]};" for a,b in sorted(topology))
         graph.append("}")
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/"layout.dot";path.write_text("\n".join(graph),encoding="utf-8")
-            output=run([os.environ.get("DIGITAL_CANVAS_DOT","dot"),"-Tplain",str(path)],d,30)
+            output=run([dot,"-Tplain",str(path)],d,30)
         height=float(output.splitlines()[0].split()[3])
         for row in output.splitlines():
             v=row.split()
@@ -1493,7 +1530,7 @@ def auto(p,n):
                 x,y=map(float,v[2:4]);w,h=sizes[k]
                 coords[k]=[230+round(unit*x-w/2),60+round(unit*(height-y)-h/2)]
 
-    align_forward_pins(p,n,m,pairs,coords,sizes)
+    align_forward_pins(p,n,m,pairs,coords,sizes,indexed=backend=="fast")
     # Park components with no drawable edge away from the flow rather than overlapping a live column.
     body_right=max((x+sizes[k][0] for k,(x,y) in coords.items()),default=230)
     body_bottom=max((y+sizes[k][1] for k,(x,y) in coords.items()),default=0)
@@ -1693,8 +1730,11 @@ def view(p,n,focus="",*,full=False):
             return None
         sig=".".join(map(str,sorted(bits)))
         return sig if sig in known_ids else None
+    # Compute pin direction overrides once for this (possibly focused) view.
+    # Request-local; no stale direction maps after interface edits or undo.
+    scope_port_dirs=mi.directions(m) if m["ports"] else {}
     return dict(module=n,missing_definition=mi.missing(m),top=p["top"],revision=p["revision"],cells=cells,edges=edges,wire_signals=wire_signals,unknown=unknown,missing_definitions=sorted(missing_defs),focus=focus,total_cells=total,omitted_neighbors=cut,
-      ports=[dict(name=k,direction=mi.directions(m)[k],width=len(v["bits"]),signal_id=sidebar_signal(v["bits"]),range=None if mi.missing(m) else port_range(v,range_defaults),xy=p.get("port_positions",{}).get(n,{}).get(k)) for k,v in m["ports"].items()]+markers,
+      ports=[dict(name=k,direction=scope_port_dirs[k],width=len(v["bits"]),signal_id=sidebar_signal(v["bits"]),range=None if mi.missing(m) else port_range(v,range_defaults),xy=p.get("port_positions",{}).get(n,{}).get(k)) for k,v in m["ports"].items()]+markers,
       nets=[dict(name=k,width=len(v["bits"]),range=port_range(v,range_defaults),signal_id=sidebar_signal(v["bits"])) for k,v in m["netnames"].items() if not v.get("hide_name")],
       modules=[k for k,v in p["design"]["modules"].items() if design_module(v)],
       types=sorted(set(GATES)|set(p["design"]["modules"])),
