@@ -49,6 +49,8 @@ def main():
         try:
             browser=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM","/usr/bin/chromium"))
             context=browser.new_context(viewport={"width":1720,"height":1050})
+            # This test asserts the fallback download; native picker has its own test.
+            context.add_init_script("Object.defineProperty(window, 'showSaveFilePicker', {value: undefined, configurable: true});")
             errors=[];context.on("page",lambda p:p.on("pageerror",lambda e:errors.append(str(e))))
             first=context.new_page();first.goto(base)
             import_project(first,fixture("alpha_top"),"alpha_top")

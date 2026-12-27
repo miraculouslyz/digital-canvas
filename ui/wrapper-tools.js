@@ -38,14 +38,17 @@ export function createWrapperTools(host){
     row.append(label,alias);rows.append(row);controls.push({type,row});
    }
    search.oninput=()=>{for(const {type,row} of controls)row.hidden=!type.toLowerCase().includes(search.value.toLowerCase());};
-   const copies=el('div','','wrapper-scroll');w.body.append(el('p','同一个模块可添加多个实例。'),copies);
-   const extra=[];
+   const copies=el('div','','wrapper-scroll wrapper-copies');copies.hidden=true;
+   const repeatHead=el('div','','wrapper-repeat-bar'),extra=[];
+   const syncCopies=()=>{copies.hidden=extra.length===0;};
    const repeat=button('＋ 添加重复实例',()=>{
     const row=el('div','','wrapper-module-row');const select=el('select');select.setAttribute('aria-label','重复实例模块');
     for(const type of modules){const opt=el('option',type);opt.value=type;select.append(opt);}
     const alias=input('重复实例名');const setDefault=()=>alias.value=suggest(select.value)+'_'+(extra.length+2);setDefault();select.onchange=setDefault;
-    const item={select,alias,row};extra.push(item);row.append(select,alias,button('×',()=>{extra.splice(extra.indexOf(item),1);row.remove();}));copies.append(row);
-   });w.body.append(repeat);
+    const item={select,alias,row};extra.push(item);row.append(select,alias,button('×',()=>{extra.splice(extra.indexOf(item),1);row.remove();syncCopies();}));copies.append(row);syncCopies();
+   });
+   repeatHead.append(el('span','同一个模块可添加多个实例：'),repeat);
+   w.body.append(repeatHead,copies);
    const submit=button('创建并打开',async()=>{submit.disabled=true;try{
     w.check();const n=name.value.trim(),instances=[...chosen].map(([type,i])=>({type,name:i.value.trim()})).concat(extra.map(({select,alias})=>({type:select.value,name:alias.value.trim()})));
     if(!n||!instances.length||instances.some(i=>!i.name))throw Error('填写模块名称，并至少选择一个有实例名的模块。');
@@ -82,11 +85,11 @@ export function createWrapperTools(host){
    search.oninput=mode.onchange=filter;
    const quick=button('选择完全悬空引脚',()=>{for(const i of pick.values()){if(i.r.kind==='pin'&&!i.r.connected&&!i.r.warning){i.c.checked=true;i.c.onchange();}}});
    const clear=button('清空选择',()=>{for(const i of pick.values()){i.c.checked=false;i.c.onchange();}});filters.append(quick,clear);
-   const plan=el('div','','wrapper-plan');w.body.append(plan);
+   const plan=el('div','','wrapper-plan');plan.hidden=true;w.body.append(plan);
    let proposal=null,request=0;
    const apply=button('确认引出',async()=>{apply.disabled=true;try{w.check();if(!proposal)throw Error('请先预览。');if(!await host.ops([{op:'wrapper_promote',items:proposal}]))throw Error('未应用更改，请查看报错信息。');if(w.d.open)w.d.close();host.refresh?.();}catch(e){w.err.textContent=e.message;}finally{apply.disabled=!proposal;}});
    apply.className='primary';apply.disabled=true;
-   invalidated=()=>{proposal=null;request++;apply.disabled=true;plan.replaceChildren();w.err.textContent='';};
+   invalidated=()=>{proposal=null;request++;apply.disabled=true;plan.replaceChildren();plan.hidden=true;w.err.textContent='';};
    function selected(){return [...pick.values()].filter(i=>i.c.checked).map(({r,bits,name})=>{
     const i=r.kind==='pin'?{kind:'pin',cell:r.cell,pin:r.pin}:{kind:'net',net:r.net};
     if(name.value.trim())i.name=name.value.trim();
@@ -95,8 +98,11 @@ export function createWrapperTools(host){
    });}
    const preview=button('预览引出',async()=>{invalidated();const ticket=request;preview.disabled=true;try{w.check();const values=selected();if(!values.length)throw Error('请选择要引出的信号。');
     const result=await host.api('/api/wrapper/preview',{module:ctx.module,revision:ctx.revision,items:values});if(!w.current()||ticket!==request)return;
+    plan.hidden=false;
     plan.append(el('h3','端口预览 · '+result.ports.length+' 项'));
-    for(const p of result.ports)plan.append(el('p',p.name+' · '+p.direction+' · '+rangeText(p)+(p.action==='existing'?' · 已有端口':' · 新端口')));
+    const list=el('div','','wrapper-plan-list');
+    for(const p of result.ports)list.append(el('p',p.name+' · '+p.direction+' · '+rangeText(p)+(p.action==='existing'?' · 已有端口':' · 新端口'),'wrapper-plan-item'));
+    plan.append(list);
     proposal=values;apply.disabled=false;
    }catch(e){if(ticket===request)w.err.textContent=e.message;}finally{preview.disabled=false;}});
    w.actions.append(preview,apply);

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Digital Canvas 0.5.7 · Logic Workbench</title>
-  <link rel="stylesheet" href="/ui/port-manager.css?v=0.5.7">
-  <link rel="stylesheet" href="/style.css?v=0.5.7">
-  <link rel="stylesheet" href="/ui/project-slots.css?v=0.5.7">
+  <title>Digital Canvas 0.5.8 · Logic Workbench</title>
+  <link rel="stylesheet" href="/ui/port-manager.css?v=0.5.8">
+  <link rel="stylesheet" href="/style.css?v=0.5.8">
+  <link rel="stylesheet" href="/ui/project-slots.css?v=0.5.8">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Crect%20x%3D%221.7%22%20y%3D%221.7%22%20width%3D%2296.6%22%20height%3D%2296.6%22%20rx%3D%2219.4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.18%22%20stroke-width%3D%221.4%22%2F%3E%3Cg%20fill%3D%22%23a0dcff%22%20opacity%3D%22.42%22%3E%3Cpath%20d%3D%22M14%2022h8v8h-8zm0%2016h8v8h-8zm64%2032h8v8h-8zm-16%200h8v8h-8z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23102c94%22%20opacity%3D%22.65%22%20transform%3D%22translate(0%203)%22%2F%3E%0A%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%0A%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="/ui/desktop-exit.css">
 </head>
@@ -36,7 +36,7 @@
   <div class="win-brand">
     <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
     <strong>Digital Canvas</strong>
-    <span class="ver-pill">0.5.7</span>
+    <span class="ver-pill">0.5.8</span>
   </div>
   <div role="tablist" aria-label="Digital Canvas 工作区">
     <button id="editorWorkspaceTab" role="tab" aria-selected="true" aria-controls="editorWorkspace">编辑工程</button>
@@ -57,7 +57,7 @@
     <button class="icon-only panel-toggle" id="openPalette" data-icon="leftPanel" aria-label="打开左侧面板" title="打开左侧面板" aria-controls="palette"></button>
     <div class="brand live-only-brand">
       <img class="logo-sm" alt="" width="20" height="20" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22bg%22%20x1%3D%22.14%22%20y1%3D%220%22%20x2%3D%22.8%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234799ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231637b9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2298%22%20height%3D%2298%22%20rx%3D%2220%22%20fill%3D%22url(%23bg)%22%2F%3E%3Cpath%20d%3D%22M10%2056h16V24h29v40h10V40h12v34H44V34h-8v32H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M65%2021h13v13H65Z%22%20fill%3D%22%2378ffde%22%2F%3E%3C%2Fsvg%3E">
-      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.5.7</small></div>
+      <div><strong>Digital Canvas</strong><small>LOGIC WORKBENCH / 0.5.8</small></div>
     </div>
     <button id="upScope" type="button" class="icon-only" data-icon="arrowUp" title="返回上一级模块 (Ctrl+E / Backspace)" aria-label="返回上一级模块" disabled></button>
     <div class="view-heading">
@@ -564,33 +564,50 @@
 <div class="buttons"><button type="button" id="closeSourceEdit">取消</button><button id="submitSource" type="submit" class="primary">保存关联</button></div>
 </form></dialog>
 
-<dialog id="importDialog"><form id="importForm"><h2>导入工程</h2><p>文件只交给本机进程处理。默认合并 RTL，保留已有电路图、连线、TAG 和标注。</p>
-<label for="hdlFiles">Verilog / SystemVerilog （可分批添加）</label>
-<input id="hdlFiles" type="file" accept=".v,.sv" multiple aria-describedby="importPickHelp">
-<p id="importPickHelp" class="import-pick-help">可换文件夹继续选，已选文件会留在清单里。选齐后再点「导入并布局」。</p>
-<div class="import-picks" id="hdlPicks" hidden><div class="import-pick-bar"><span id="hdlCount" aria-live="polite"></span><button type="button" id="clearHdl">清空 Verilog</button></div><ul id="hdlList"></ul></div>
-<label for="libFiles">Liberty 标准单元库（可选，可分批添加）</label>
-<input id="libFiles" type="file" accept=".lib" multiple aria-describedby="importPickHelp">
-<div class="import-picks" id="libPicks" hidden><div class="import-pick-bar"><span id="libCount" aria-live="polite"></span><button type="button" id="clearLib">清空 Liberty</button></div><ul id="libList"></ul></div>
-<label>RTL 读取器<select id="rtlFrontend"><option value="classic" selected>经典 Yosys（默认）</option><option value="slang">SystemVerilog / Slang（实验）</option></select></label>
-<p class="import-pick-help">Slang：请新建空白工程页签，选择全部自包含源码。留空自动识别顶层；多个候选时选择后继续。保留展开后的实例层级，暂不支持缺失定义或 Liberty。</p>
-<label>RTL 导入方式<select id="rtlImportMode"><option value="merge" selected>安全合并（独立子模块保持原顶层）</option><option value="merge-keep">合并为子模块定义（始终保持原顶层）</option><option value="merge-promote">合并并设为新顶层（保留原定义）</option><option value="replace">替换整个工程（保留一次导入前备份）</option></select></label>
-<label>导入模块名（留空自动识别；不一定改变工程顶层）<input id="topName" placeholder="例如 example_top"></label>
-<label id="slangTopChoice" hidden>选择 Slang 顶层<select id="slangTopCandidates" aria-describedby="slangTopHelp"><option value="">请选择</option></select><small id="slangTopHelp">检测到多个候选。选择后再次点击「导入并布局」，工程当前未修改。</small></label>
-<fieldset id="canvasModuleImport"><legend>导入 Canvas 模块（合并到当前工程）</legend>
-<label>Canvas 工程文件<input id="canvasModuleFile" type="file" accept=".json"></label>
-<label>选择模块（包含它的子层级）<select id="canvasModuleName" disabled><option value="">先选择 Canvas 文件</option></select></label>
-<label>导入后的模块名（可选，同名冲突时使用）<input id="canvasModuleAlias" placeholder="留空保持原名" autocomplete="off"></label>
-<p class="import-pick-help">保留当前顶层、工程保存目标、已绘制内容及导入模块的布局、连线、TAG、标注。已有兼容同名定义沿用当前工程版本；不同定义不覆盖。导入后可从子模块定义例化。</p>
-</fieldset>
-<label>或打开 Canvas 工程 / Yosys JSON（替换当前工程）</label>
-<div><button id="openNativeProject" type="button" data-icon="folder" hidden>打开工程文件（可保存回原文件）</button>
-<p id="nativeProjectPicked" class="import-pick-help" aria-live="polite"></p></div>
-<details id="projectCompatibility"><summary>兼容模式 / 本机文件路径</summary>
-<label>Canvas 工程绝对路径（由本机 Canvas 服务读取，可直接写回）<input id="localProjectPath" type="text" placeholder="/home/user/design.canvas.json" autocomplete="off"></label>
-<p class="import-pick-help">也可选择普通文件副本；普通文件选择无法取得原文件的写入权限。</p>
-<label>选择文件副本<input id="jsonFile" type="file" accept=".json"></label></details>
-<div class="buttons"><button type="button" id="openVerdi">导入 Verdi · KDB / TSV</button><button type="button" id="closeImport">取消</button><button type="submit" class="primary" id="submitImport">导入并布局</button></div></form></dialog>
+<dialog id="importDialog"><form id="importForm">
+<h2>导入与打开工程</h2>
+<p class="import-lead">文件仅交给本机进程处理。导入 RTL 默认采用安全合并，保留已有电路图、走线、TAG 与标注。</p>
+<div class="import-grid">
+  <fieldset class="import-section">
+    <legend>导入 Verilog / SystemVerilog</legend>
+    <label for="hdlFiles">Verilog / SystemVerilog（可分批添加）</label>
+    <input id="hdlFiles" type="file" accept=".v,.sv" multiple aria-describedby="importPickHelp">
+    <p id="importPickHelp" class="import-pick-help">可跨文件夹继续选择，选齐后再点「导入并布局」。</p>
+    <div class="import-picks" id="hdlPicks" hidden><div class="import-pick-bar"><span id="hdlCount" aria-live="polite"></span><button type="button" id="clearHdl">清空 Verilog</button></div><ul id="hdlList"></ul></div>
+    <label for="libFiles">Liberty 标准单元库（可选，可分批添加）</label>
+    <input id="libFiles" type="file" accept=".lib" multiple aria-describedby="importPickHelp">
+    <div class="import-picks" id="libPicks" hidden><div class="import-pick-bar"><span id="libCount" aria-live="polite"></span><button type="button" id="clearLib">清空 Liberty</button></div><ul id="libList"></ul></div>
+    <div class="import-row-2">
+      <label>RTL 读取器<select id="rtlFrontend"><option value="classic" selected>经典 Yosys（默认）</option><option value="slang">SystemVerilog / Slang（实验）</option></select></label>
+      <label>导入模块名（可选）<input id="topName" placeholder="留空自动识别"></label>
+    </div>
+    <p id="slangHelpNote" class="import-pick-help import-slang-note" hidden>Slang：请新建空白工程页签并选择全部自包含源码；留空自动识别顶层，多候选时选择后继续。暂不支持缺失定义或 Liberty。</p>
+    <label>RTL 导入方式<select id="rtlImportMode"><option value="merge" selected>安全合并（独立子模块保持原顶层）</option><option value="merge-keep">合并为子模块定义（始终保持原顶层）</option><option value="merge-promote">合并并设为新顶层（保留原定义）</option><option value="replace">替换整个工程（保留一次导入前备份）</option></select></label>
+    <label id="slangTopChoice" hidden>选择 Slang 顶层<select id="slangTopCandidates" aria-describedby="slangTopHelp"><option value="">请选择</option></select><small id="slangTopHelp">检测到多个候选。选择后再次点击「导入并布局」，工程当前未修改。</small></label>
+  </fieldset>
+  <div class="import-col-side">
+    <fieldset id="canvasModuleImport" class="import-section">
+      <legend>导入 Canvas 模块（合并到当前工程）</legend>
+      <label>Canvas 工程文件<input id="canvasModuleFile" type="file" accept=".json"></label>
+      <div class="import-row-2">
+        <label>选择模块（含子层级）<select id="canvasModuleName" disabled><option value="">先选择 Canvas 文件</option></select></label>
+        <label>导入后名称（冲突时改名）<input id="canvasModuleAlias" placeholder="留空保持原名" autocomplete="off"></label>
+      </div>
+      <p class="import-pick-help">保留原顶层、保存目标及导入模块的布局、走线、TAG 与标注；同名不同定义不覆盖。</p>
+    </fieldset>
+    <fieldset id="openProjectSection" class="import-section">
+      <legend>打开 Canvas 工程 / Yosys JSON（替换当前）</legend>
+      <div><button id="openNativeProject" type="button" data-icon="folder" hidden>打开工程文件（可保存回原文件）</button>
+      <p id="nativeProjectPicked" class="import-pick-help" aria-live="polite"></p></div>
+      <details id="projectCompatibility"><summary>兼容模式 / 本机文件路径</summary>
+      <label>Canvas 工程绝对路径（由本机服务读取，可直接写回）<input id="localProjectPath" type="text" placeholder="/home/user/design.canvas.json" autocomplete="off"></label>
+      <p class="import-pick-help">也可选择普通文件副本；普通文件选择无法取得原文件的写入权限。</p>
+      <label>选择文件副本<input id="jsonFile" type="file" accept=".json"></label></details>
+    </fieldset>
+  </div>
+</div>
+<div class="buttons"><button type="button" id="openVerdi">导入 Verdi · KDB / TSV</button><button type="button" id="closeImport">取消</button><button type="submit" class="primary" id="submitImport">导入并布局</button></div>
+</form></dialog>
 
 <dialog id="projectSaveDialog" aria-labelledby="projectSaveTitle"><form id="projectSaveForm">
   <h2 id="projectSaveTitle">保存 Canvas 工程</h2>
@@ -693,7 +710,7 @@
     <p id="strokeHelp">画布和 SVG 导出即时更新。默认总线较粗；统一样式时普通连线同宽，选中、标记和搜索仍可区分。仅保存到当前浏览器，不改变工程或 Verilog。</p>
     <div class="stroke-fields">
       <label for="strokeGate">通用门和触发器<input id="strokeGate" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
-      <label for="strokeStandard">导入 / 自建标准单元<input id="strokeStandard" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
+      <label for="strokeStandard" title="导入或自建标准单元的线条粗细">标准单元<input id="strokeStandard" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
       <label for="strokeModule">子模块实例<input id="strokeModule" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
       <label for="strokeWire">电气连线<input id="strokeWire" type="number" min="0.5" max="6" step="0.05" inputmode="decimal" required></label>
     </div>
@@ -734,6 +751,10 @@
       </div>
       <small class="reading-help">按前缀或 * 通配、逗号分隔；仅改变视觉显示，不修改网表。</small>
     </fieldset>
+    <div class="setting-row settings-shortcut-row">
+      <div><label>键盘快捷键</label><p>查看当前键位、修改、清除或恢复默认。</p></div>
+      <button type="button" id="editShortcuts" data-icon="keyboard">自定义快捷键</button>
+    </div>
   </div>
   <div class="settings-col">
     <fieldset id="canvasProperties" class="stroke-settings">
@@ -769,26 +790,24 @@
     <p id="gridStepHelp">1–200 的整数，点「完成」生效。隐藏网格不关闭吸附，不会移动已有器件。</p>
     </div>
     </fieldset>
-    <div class="setting-row">
-    <div><label for="layoutBackend">编辑工程 · 自动布局引擎</label><p id="layoutBackendHelp">仅改变元件排布。离线快速分层不需要 Graphviz；手动走线沿用下方设置。</p></div>
+    <div class="setting-row setting-select-row">
+    <div><label for="layoutBackend">自动布局引擎</label><p id="layoutBackendHelp">仅改变元件排布。离线快速分层不需要 Graphviz；手动走线沿用下方设置。</p></div>
     <select id="layoutBackend" aria-describedby="layoutBackendHelp"><option value="auto">默认（优先 Graphviz）</option><option value="fast">快速分层（内置 Beta）</option></select>
     </div>
     <div class="setting-row">
     <div><label for="autoReroute">自动布局时重排手动走线</label><p id="autoRerouteHelp">默认保留你拖过的走线。开启后，点击自动布局时会先确认是否恢复为自动走线。</p></div>
     <input id="autoReroute" type="checkbox" role="switch" aria-describedby="autoRerouteHelp">
     </div>
-    <fieldset class="stroke-settings">
+    <fieldset class="stroke-settings doctor-settings">
       <legend>离线环境体检</legend>
-      <p>检查运行 Digital Canvas 服务的电脑，不是浏览器所在电脑。不会读取工程、运行 EDA 程序或检查授权。</p>
-      <button id="doctorCheck" type="button">检查环境</button>
-      <button id="doctorDownload" type="button" disabled>下载诊断 JSON</button>
+      <p>检查运行服务的服务端环境，不读取工程、不执行 EDA 或检查授权。</p>
+      <div class="doctor-actions">
+        <button id="doctorCheck" type="button">检查环境</button>
+        <button id="doctorDownload" type="button" disabled>下载诊断 JSON</button>
+      </div>
       <div id="doctorResult" aria-live="polite"></div>
-      <small>实际运行验证：在同一服务环境执行 <code>python3 canvas_doctor.py --verify</code>。</small>
+      <small>实测校验：在服务环境运行 <code>python3 canvas_doctor.py --verify</code>。</small>
     </fieldset>
-    <div class="setting-row settings-shortcut-row">
-      <div><label>键盘快捷键</label><p>查看当前键位、修改、清除或恢复默认。</p></div>
-      <button type="button" id="editShortcuts" data-icon="keyboard">自定义快捷键</button>
-    </div>
   </div>
 </div>
 <div class="buttons"><button type="submit" class="primary">完成</button></div>
@@ -832,7 +851,7 @@
         <option value="input">输入（input）</option><option value="output">输出（output）</option><option value="inout">双向（inout）</option>
         <option value="tag">TAG（绑定已有网络）</option><option value="tag_new">新建网络并放置 TAG</option><option value="const0">逻辑 0（全零）</option><option value="const1">逻辑 1（全一）</option>
       </select></label>
-      <label>位宽<input id="createPortWidth" data-port-field="width" type="number" value="1" min="1" max="4096" step="1" required></label><label>声明范围（可选）<input id="createPortRange" data-port-field="range" placeholder="[7:0]" autocomplete="off"></label>
+      <label>位宽<input id="createPortWidth" data-port-field="width" type="number" value="1" min="1" max="4096" step="1" required></label><label title="声明范围（可选），例如 [7:0] 或 [0:7]">位段范围<input id="createPortRange" data-port-field="range" placeholder="[7:0]" autocomplete="off"></label>
       <button type="button" data-port-remove disabled>移除</button>
     </fieldset>
   </div>
@@ -854,7 +873,7 @@
 </form></dialog>
 
 <dialog id="shortcutDialog" class="shortcut-dialog" aria-labelledby="shortcutTitle">
-  <h2 id="shortcutTitle">键盘快捷键 · 0.5.7</h2>
+  <h2 id="shortcutTitle">键盘快捷键 · 0.5.8</h2>
   <p>点击「修改」并按下新组合。设置保存在当前浏览器，不会写进工程。Esc 固定用于取消，不能改绑；按住 <kbd>Space</kbd> 或鼠标中键可随时拖动画布平移。</p>
   <p id="shortcutNotice" role="status" aria-live="polite"></p>
   <ul id="shortcutList" aria-label="当前绑定与默认键"></ul>
@@ -865,5 +884,5 @@
 </dialog>
 </div>
 <div id="verdiWorkspace" role="tabpanel" aria-labelledby="verdiWorkspaceTab" hidden></div>
-<script type="module" src="/app.js?v=0.5.7"></script>
+<script type="module" src="/app.js?v=0.5.8"></script>
 </body></html>

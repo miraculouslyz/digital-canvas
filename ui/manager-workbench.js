@@ -14,6 +14,8 @@ export function managerWorkbench(host, box, body, refresh, record, toolsHost){
  function warn(msg){record(msg);tools.querySelector('[role=status]').textContent=msg;}
  const out=el('span','','pm-batch-status');out.setAttribute('role','status');
  const promote=btn('批量引出为端口',bulkPromote),match=btn('按同名自动互联',auto);
+ promote.title='快捷引出：将下方勾选的未连接引脚按统一前缀直接引出为模块端口';
+ match.title='扫描当前层同名同宽且驱动明确的候选端点，预览确认后再连接';
  tools.append(head,prefix,promote,match,out);
  let lastSelCount=0;
  function update(){box.toggleAttribute('data-pm-pending',busy);head.textContent='已选 '+selected.size;if(selected.size!==lastSelCount){lastSelCount=selected.size;tickCounter(head);}promote.disabled=!selected.size||busy;match.disabled=!info||busy;}

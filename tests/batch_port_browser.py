@@ -22,7 +22,8 @@ def check(page, mode, project):
     def fillrow(i,kind,name,width):
         item(i,"kind").select_option(kind)
         if name: item(i,"name").fill(name)
-        item(i,"width").fill(str(width))
+        if kind=="tag": expect(item(i,"width")).to_be_disabled()
+        else: item(i,"width").fill(str(width))
     def add():
         L("#addPortRow").click()
     add()
@@ -37,11 +38,11 @@ def check(page, mode, project):
     add();fillrow(3,"inout","test_io",3)
     add();fillrow(4,"const0",None,2);expect(item(4,"name")).to_be_disabled()
     add();fillrow(5,"const1",None,1)
-    add();fillrow(6,"tag","shared_bus",4) # same label allowed; inconsistent width is not
+    add();fillrow(6,"tag","missing_network",4) # bound TAG must resolve an existing or batch-defined network
     submit.click();expect(L("#createPortError")).to_contain_text("第 7 行")
     assert raw()==initial and not requests
     expect(item(0,"name")).to_have_value("shared_bus")
-    item(6,"width").fill("8");item(6,"width").press("Enter")
+    item(6,"name").fill("shared_bus");item(6,"name").press("Enter")
     expect(dlg).not_to_be_visible()
     assert len(requests)==1 and len(requests[0]["ops"])==10,requests
     state=project()
@@ -62,6 +63,6 @@ def check(page, mode, project):
     L("#addPortToolbar").click();expect(rows).to_have_count(1);expect(L("#createPortName")).to_have_value("")
     L("#createPortName").fill("unused_after_cancel");page.keyboard.press("Escape")
     expect(dlg).not_to_be_visible();assert "unused_after_cancel" not in raw()["ports"] and len(requests)==1
-    print("PASS bulk ports: all six kinds; duplicate/width rejection without changes; same-net TAGs; coherent geometry; one API commit, undo and redo; reset/cancel/keyboard.")
+    print("PASS bulk ports: all six kinds; duplicate/unknown network rejection without changes; same-net TAGs; coherent geometry; one API commit, undo and redo; reset/cancel/keyboard.")
 
 if __name__=="__main__": run(circuit,check)

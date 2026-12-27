@@ -266,7 +266,14 @@ main.manager-host { grid-template-rows: minmax(0, 1fr) auto; }
 #portManager .pm-net-editor input:disabled { opacity: .65; }
 #portManager .pm-net-a11y { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 #portManager .pm-batch-tools, #portManager .pm-fixes { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
-#portManager .pm-batch-tools > span:first-child { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--strong); min-width: 40px; }
+#portManager .pm-wrapper-tools { padding-right: 8px; border-right: 1px solid var(--line); }
+#portManager .pm-bar-tag {
+  font: 600 10px var(--mono); letter-spacing: .3px; text-transform: uppercase;
+  padding: 2px 6px; border-radius: 4px; min-width: 0 !important;
+  background: color-mix(in srgb, var(--selected) 72%, transparent);
+  color: var(--accent) !important;
+}
+#portManager .pm-batch-tools:not(.pm-wrapper-tools) > span:first-child { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--strong); min-width: 40px; }
 #portManager .pm-batch-tools input { max-width: 106px; min-height: 22px; height: 22px; padding: 1px 6px; font-size: 11px; border-radius: 5px; }
 #portManager .pm-batch-tools button, #portManager .pm-fixes button, #portManager .pm-net-endpoints button {
   min-height: 22px; height: 22px; padding: 0 7px; font-size: 11px; border-radius: 5px;

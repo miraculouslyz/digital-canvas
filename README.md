@@ -8,7 +8,7 @@
 **Local-first Digital IC Schematic Editor & RTL Viewer**  
 Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in bulk, organize offline Verdi KDB snapshots, and export clean Verilog, generic gate netlists, SVG, or high-resolution PNG — all running locally in your browser.
 
-[![Version](https://img.shields.io/badge/version-v0.5.7-2563eb?style=flat-square)](RELEASE.md)
+[![Version](https://img.shields.io/badge/version-v0.5.8-2563eb?style=flat-square)](RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](requirements.txt)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#3-分钟快速上手)
@@ -104,7 +104,7 @@ Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in
 | 依赖 | 必需程度 | 说明 |
 | --- | --- | --- |
 | **Python 3.11+** | 必需 | 运行本地 HTTP 服务与后端引擎 |
-| **Graphviz (`dot`)** | 推荐（自动布局必需） | 安装后在终端执行 `dot -V` 可见版本号即可 |
+| **Graphviz (`dot`)** | 推荐（默认布局使用） | 安装后在终端执行 `dot -V` 验证；也可选择内置快速分层布局 |
 | **Yosys** | 自动内置备选 | `requirements.txt` 已包含 `yowasp-yosys` 开箱即用；若本机已有原生 Yosys 会自动优先使用 |
 
 <details>
@@ -115,6 +115,8 @@ Draw gate-level & hierarchical logic diagrams, manage module ports and wiring in
 - **Ubuntu / Debian / WSL**：`sudo apt update && sudo apt install -y graphviz`
 
 </details>
+
+仅浏览、编辑现有 Canvas 工程或离线 KDB 快照时，不需要 Yosys 或商业 Verdi。RTL 导入需要 Yosys；实时 Verdi 浏览需要兼容的 NPI 与有效许可证。
 
 ### Step 1：拉取代码、安装依赖并启动
 
@@ -139,7 +141,9 @@ python3 -m venv .venv
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python server.py
 ```
 
-看到 `Digital Canvas 0.5.7 · http://127.0.0.1:8765` 即启动成功（Linux / macOS 也可直接运行 `./start.sh`）。
+看到 `Digital Canvas 0.5.8 · http://127.0.0.1:8765` 即启动成功（Linux / macOS 也可直接运行 `./start.sh`）。
+
+可在同一 Python 和 PATH 环境中运行 `python canvas_doctor.py --verify --json` 检查 Yosys 与 Graphviz；任一工具缺失时体检可能返回非零状态，并不代表现有工程或离线快照无法打开。
 
 ### Step 2：打开浏览器，30 秒体验核心功能
 
@@ -266,8 +270,9 @@ digital-canvas/
 
 ## 版本动态
 
-当前公开最新版为 **v0.5.7**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
+当前公开最新版为 **v0.5.8**。完整公开版本记录请见 **[RELEASE.md](RELEASE.md)**：
 
+- **v0.5.8**：导入窗口、设置、批量端口和 Wrapper 操作界面优化；宽屏双栏、窄屏单栏，保持原工程与电气连接语义。
 - **v0.5.7**：Wrapper 工作台、Canvas 模块合并、可选 Slang 和快速布局、离线环境体检、渲染及后端性能优化。
 - **v0.5.6**：交互界面、快速放置、直接拖线、逻辑锥、批量端口声明及位序校验。
 - **v0.5.5**：新增层级管理与 Set as Top，独立 RTL 模块合并不改变原顶层；集线器支持多段位选、单项移除与紧凑符号；文本框按实际文字尺寸自适应。

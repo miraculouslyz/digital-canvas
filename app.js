@@ -8,7 +8,7 @@ import { mountTagPlacement } from "/ui/tag-placement.js";
 import { mountExportDrawer } from "/ui/export-drawer.js";
 import { mountLiveKdb } from "/ui/live-kdb.js";
 import {createWrapperTools} from "/ui/wrapper-tools.js";
-import {createPortManager} from '/ui/port-manager.js?v=0.5.7';
+import {createPortManager} from '/ui/port-manager.js?v=0.5.8';
 let portManager=null;
 import {appendWirePoint, rebaseBranch, cutBranch} from "/ui/manual-wire-drawing.js";
 import { createPictureWires } from "/ui/picture-wires.js";
@@ -4346,7 +4346,7 @@ $("layout").onclick = async () => {
     status(reset ? "已布局并重新自动走线 · rev " + rev : count ? "已布局 · 手动走线保留 · rev " + rev : "已布局 · rev " + rev, false, { tone: "success", actionLabel: "撤销", onAction: undoCanvas });
   }
 };
-import {mountShellUI} from "/ui/editable-shell.js?v=0.5.7";
+import {mountShellUI} from "/ui/editable-shell.js?v=0.5.8";
 import {editModuleInterface} from "/ui/module-interface.js";
 async function openModuleInterface(target){
   if(busy||liveKdbMode||s?.verdi_snapshot)return;
@@ -5482,7 +5482,11 @@ function showImportError(error, hdls = [], libs = []) {
 function clearSlangTops() {
   $("slangTopChoice").hidden=true; $("slangTopCandidates").replaceChildren(new Option("请选择顶层",""));
 }
-$("rtlFrontend").onchange=clearSlangTops;
+function syncSlangHelp() {
+  const note = $("slangHelpNote");
+  if (note) note.hidden = $("rtlFrontend").value !== "slang";
+}
+$("rtlFrontend").onchange = () => { clearSlangTops(); syncSlangHelp(); };
 $("topName").oninput=clearSlangTops;
 function renderImportPicks(kind) {
   clearSlangTops();
@@ -5503,7 +5507,7 @@ for (const [kind, clear] of [["hdl", "clearHdl"], ["lib", "clearLib"]]) {
 }
 let canvasModuleProject=null;
 function resetImportPicks() {
-  $("rtlFrontend").value="classic";
+  $("rtlFrontend").value="classic"; syncSlangHelp();
   canvasModuleProject=null; $("canvasModuleName").replaceChildren(new Option("先选择 Canvas 文件","")); $("canvasModuleName").disabled=true;
   importSession++; pickedNativeProject=null;$("nativeProjectPicked").textContent="";clearImportError(); $("importForm").reset(); $("submitImport").disabled = false;
   for (const kind of ["hdl", "lib"]) { importPicks[kind] = []; renderImportPicks(kind); }
@@ -6663,8 +6667,8 @@ function renderLiveFallback(report, view, entries) {
 // Bootstrap
 if (liveKdbMode) {
   document.body.classList.add("verdi-live");
-  document.title = "Digital Canvas 0.5.7 · Verdi KDB 实时";
-  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.5.7");
+  document.title = "Digital Canvas 0.5.8 · Verdi KDB 实时";
+  document.querySelector(".live-only-brand small")?.replaceChildren("KDB LIVE · 0.5.8");
   $("changeLiveKdb").hidden = $("liveTreeHelp").hidden = false;
   $("empty").hidden = true; $("title").textContent = "Verdi KDB 实时"; $("hierarchy").textContent = "尚未打开 KDB。";
   renderBreadcrumbs();
